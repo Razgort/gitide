@@ -1,0 +1,9 @@
+{
+  "name": "ipc",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/ipc/src",
+  "prefix": "gi",
+  "projectType": "library",
+  "tags": [],
+  "targets": {}
+}

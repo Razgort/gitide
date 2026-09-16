@@ -1,0 +1,35 @@
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    "rootDir": ".",
+    "target": "ES2022",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "sourceMap": true,
+    "declaration": false,
+    "importHelpers": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "strict": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "useUnknownInCatchVariables": true,
+    "forceConsistentCasingInFileNames": true,
+    "paths": {
+      "@gitide/ipc": ["./libs/ipc/src/index.ts"],
+      "@gitide/ui": ["./libs/ui/src/index.ts"],
+      "@gitide/state": ["./libs/state/src/index.ts"],
+      "@gitide/feature-shell": ["./libs/feature-shell/src/index.ts"],
+      "@gitide/feature-staging": ["./libs/feature-staging/src/index.ts"],
+      "@gitide/feature-graph": ["./libs/feature-graph/src/index.ts"]
+    }
+  },
+  "exclude": ["node_modules", "tmp", "dist", "src-tauri"]
+}

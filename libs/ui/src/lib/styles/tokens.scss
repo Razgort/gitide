@@ -1,0 +1,154 @@
+/**
+ * Design tokens.
+ *
+ * Dark is the default because the app sits next to an editor. Both themes are
+ * defined as variables on :root so components never branch on the theme, and
+ * CodeMirror picks the same values up through its own theme extension.
+ */
+
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Surfaces, from the window background up to raised controls. */
+  --bg-0: #0f1116;
+  --bg-1: #161920;
+  --bg-2: #1d212a;
+  --bg-3: #262b36;
+  --bg-hover: #2c3240;
+  --bg-active: #343b4b;
+
+  --fg-0: #e6e9ef;
+  --fg-1: #a9b1c1;
+  --fg-2: #6f7889;
+
+  --border: #272c37;
+  --border-strong: #38404f;
+
+  --accent: #60a5fa;
+  --accent-fg: #0b1220;
+  --accent-dim: #1e3a5f;
+
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --danger: #f87171;
+
+  /* Diff colours: background tints readable under syntax highlighting. */
+  --diff-add-bg: #12301f;
+  --diff-add-fg: #6ee7a8;
+  --diff-add-gutter: #1a4430;
+  --diff-del-bg: #351719;
+  --diff-del-fg: #fca5a5;
+  --diff-del-gutter: #4a2023;
+  --diff-hunk-bg: #1a2433;
+  --diff-word-add: #1d5136;
+  --diff-word-del: #5c2327;
+
+  /* File status. */
+  --st-modified: #fbbf24;
+  --st-added: #34d399;
+  --st-deleted: #f87171;
+  --st-renamed: #60a5fa;
+  --st-copied: #a78bfa;
+  --st-untracked: #94a3b8;
+  --st-conflict: #fb923c;
+  --st-ignored: #565e6e;
+
+  /* Graph lanes, chosen to stay distinguishable side by side. */
+  --lane-0: #60a5fa;
+  --lane-1: #34d399;
+  --lane-2: #fbbf24;
+  --lane-3: #f472b6;
+  --lane-4: #a78bfa;
+  --lane-5: #22d3ee;
+  --lane-6: #fb923c;
+  --lane-7: #4ade80;
+  --lane-8: #e879f9;
+  --lane-9: #94a3b8;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 45%);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-0: #ffffff;
+  --bg-1: #f6f7f9;
+  --bg-2: #eef0f4;
+  --bg-3: #e3e7ee;
+  --bg-hover: #e8ebf1;
+  --bg-active: #dde2ea;
+
+  --fg-0: #1c2029;
+  --fg-1: #4a5261;
+  --fg-2: #767f90;
+
+  --border: #dde1e8;
+  --border-strong: #c3cad6;
+
+  --accent: #2563eb;
+  --accent-fg: #ffffff;
+  --accent-dim: #dbeafe;
+
+  --ok: #059669;
+  --warn: #b45309;
+  --danger: #dc2626;
+
+  --diff-add-bg: #e4f8ec;
+  --diff-add-fg: #07603a;
+  --diff-add-gutter: #c7ecd7;
+  --diff-del-bg: #fde8e8;
+  --diff-del-fg: #9b1c1c;
+  --diff-del-gutter: #f7cfcf;
+  --diff-hunk-bg: #eaf0f8;
+  --diff-word-add: #b7e6ca;
+  --diff-word-del: #f5c2c2;
+
+  --st-modified: #b45309;
+  --st-added: #059669;
+  --st-deleted: #dc2626;
+  --st-renamed: #2563eb;
+  --st-copied: #7c3aed;
+  --st-untracked: #64748b;
+  --st-conflict: #ea580c;
+  --st-ignored: #94a3b8;
+
+  --lane-0: #2563eb;
+  --lane-1: #059669;
+  --lane-2: #b45309;
+  --lane-3: #db2777;
+  --lane-4: #7c3aed;
+  --lane-5: #0891b2;
+  --lane-6: #ea580c;
+  --lane-7: #16a34a;
+  --lane-8: #c026d3;
+  --lane-9: #64748b;
+
+  --shadow-1: 0 1px 2px rgb(15 20 30 / 10%);
+  --shadow-2: 0 8px 24px rgb(15 20 30 / 15%);
+}
+
+:root {
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+
+  --row-height: 28px;
+  --toolbar-height: 44px;
+  --statusbar-height: 24px;
+}

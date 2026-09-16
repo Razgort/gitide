@@ -1,0 +1,20 @@
+[package]
+name = "git-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Pure Git plumbing over the system git CLI"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+notify.workspace = true
+dunce.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

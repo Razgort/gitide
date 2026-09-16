@@ -1,0 +1,9 @@
+{
+  "name": "feature-staging",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/feature-staging/src",
+  "prefix": "gi",
+  "projectType": "library",
+  "tags": [],
+  "targets": {}
+}
