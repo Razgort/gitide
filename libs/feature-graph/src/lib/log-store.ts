@@ -125,6 +125,16 @@ export class LogStore {
       this.clear();
       return;
     }
+    // Every branch unticked: an empty graph, without asking git for one.
+    if (this.refs.showsNothing()) {
+      this._commits.set([]);
+      this._total.set(0);
+      this._hasMore.set(false);
+      this._error.set(null);
+      this.selectedOid.set(null);
+      return;
+    }
+
     const generation = this.coordinator.currentGeneration();
     this._loading.set(true);
     try {
@@ -159,7 +169,7 @@ export class LogStore {
 
   /** Append the next page. */
   async loadMore(): Promise<void> {
-    if (this.loadingMore || !this._hasMore()) return;
+    if (this.loadingMore || !this._hasMore() || this.refs.showsNothing()) return;
     const repoId = this.repos.id();
     if (!repoId) return;
 

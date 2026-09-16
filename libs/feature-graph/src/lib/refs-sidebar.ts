@@ -35,6 +35,16 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
     <div class="scroll">
       <section>
         <header>
+          <input
+            type="checkbox"
+            class="bulk"
+            [checked]="localState() !== 'none'"
+            [indeterminate]="localState() === 'some'"
+            [disabled]="localBranches().length === 0"
+            (change)="toggleAll(localBranches(), localState())"
+            [attr.aria-label]="'Show every local branch in the graph'"
+            [attr.title]="bulkTitle(localState())"
+          />
           <button type="button" class="toggle" (click)="toggleSection('local')">
             <span class="chevron" [class.open]="isOpen('local')">▸</span>
             <h2>Local</h2>
@@ -76,6 +86,16 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
 
       <section>
         <header>
+          <input
+            type="checkbox"
+            class="bulk"
+            [checked]="remotesState() !== 'none'"
+            [indeterminate]="remotesState() === 'some'"
+            [disabled]="remoteCount() === 0"
+            (change)="toggleAll(allRemoteBranches(), remotesState())"
+            [attr.aria-label]="'Show every remote branch in the graph'"
+            [attr.title]="bulkTitle(remotesState())"
+          />
           <button type="button" class="toggle" (click)="toggleSection('remotes')">
             <span class="chevron" [class.open]="isOpen('remotes')">▸</span>
             <h2>Remotes</h2>
@@ -84,7 +104,18 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
         </header>
         @if (isOpen('remotes')) {
           @for (group of remoteGroups(); track group.remote) {
-            <p class="group">{{ group.remote }}</p>
+            <div class="group">
+              <input
+                type="checkbox"
+                class="bulk"
+                [checked]="refs.groupState(group.branches) !== 'none'"
+                [indeterminate]="refs.groupState(group.branches) === 'some'"
+                (change)="toggleAll(group.branches, refs.groupState(group.branches))"
+                [attr.aria-label]="'Show every branch of ' + group.remote"
+                [attr.title]="bulkTitle(refs.groupState(group.branches))"
+              />
+              <span>{{ group.remote }}</span>
+            </div>
             @for (ref of group.branches; track ref.fullName) {
               <div class="row remote" [class.hidden]="refs.isHidden(ref)">
                 <input
@@ -208,8 +239,24 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
       position: sticky;
       top: 0;
       z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      padding-left: var(--space-2);
       background: var(--bg-2);
       border-block: 1px solid var(--border);
+    }
+
+    .bulk {
+      flex: 0 0 auto;
+      margin: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .bulk:disabled {
+      opacity: 0.4;
+      cursor: default;
     }
 
     .toggle {
@@ -332,6 +379,9 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
     }
 
     .group {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
       margin: 0;
       padding: var(--space-1) var(--space-2) 0;
       font-size: var(--text-xs);
@@ -373,6 +423,28 @@ export class RefsSidebar {
   );
 
   protected readonly tags = computed(() => this.refs.tags().filter((r) => this.matches(r)));
+
+  /** Every remote branch currently listed, flattened across its groups. */
+  protected readonly allRemoteBranches = computed(() =>
+    this.remoteGroups().flatMap((group) => group.branches),
+  );
+
+  protected readonly localState = computed(() => this.refs.groupState(this.localBranches()));
+  protected readonly remotesState = computed(() =>
+    this.refs.groupState(this.allRemoteBranches()),
+  );
+
+  /**
+   * A partially ticked section ticks fully, which is the less destructive of
+   * the two readings: it reveals rather than hides.
+   */
+  protected toggleAll(refs: readonly Ref[], state: 'all' | 'none' | 'some'): void {
+    this.refs.setGroupHidden(refs, state === 'all');
+  }
+
+  protected bulkTitle(state: 'all' | 'none' | 'some'): string {
+    return state === 'all' ? 'Hide all of these' : 'Show all of these';
+  }
 
   protected isOpen(section: Section): boolean {
     return !this.collapsed().has(section);

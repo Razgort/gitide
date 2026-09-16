@@ -74,6 +74,17 @@ export class RefsStore {
   readonly showsEverything = computed(() => this._hidden().size === 0);
 
   /**
+   * True when the user has unticked every branch.
+   *
+   * This matters because an empty selection means "all refs" to git, so
+   * without this the graph would come back showing everything, which is the
+   * opposite of what was asked. One click on a section checkbox reaches it.
+   */
+  readonly showsNothing = computed(
+    () => !this.showsEverything() && this.selectedRefNames().length === 0,
+  );
+
+  /**
    * The starting points to walk, or an empty list meaning "every ref".
    *
    * Tags are deliberately left out of the narrowed walk: a tag is a label on
@@ -110,6 +121,35 @@ export class RefsStore {
 
   showAll(): void {
     this._hidden.set(new Set());
+  }
+
+  /**
+   * Show or hide a whole section at once.
+   *
+   * Acts on the refs it is given, which are the ones currently listed, so
+   * while a filter is active the checkbox means "all of these" rather than
+   * "all of them" — what the user can see is what they are toggling.
+   */
+  setGroupHidden(refs: readonly Ref[], hidden: boolean): void {
+    if (refs.length === 0) return;
+    this._hidden.update((current) => {
+      const next = new Set(current);
+      for (const ref of refs) {
+        if (hidden) next.add(ref.fullName);
+        else next.delete(ref.fullName);
+      }
+      return next;
+    });
+  }
+
+  /** Whether a group is fully shown, fully hidden, or a mix of both. */
+  groupState(refs: readonly Ref[]): 'all' | 'none' | 'some' {
+    if (refs.length === 0) return 'all';
+    const hidden = this._hidden();
+    let shown = 0;
+    for (const ref of refs) if (!hidden.has(ref.fullName)) shown += 1;
+    if (shown === 0) return 'none';
+    return shown === refs.length ? 'all' : 'some';
   }
 
   setHidden(names: Iterable<string>): void {
