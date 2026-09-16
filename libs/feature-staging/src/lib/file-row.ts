@@ -123,24 +123,24 @@ import type { FileStatus, StatusEntry } from '@gitide/ipc';
       gap: 2px;
       white-space: nowrap;
       overflow: hidden;
-      /* Keep the filename visible when the path is too long. */
-      direction: rtl;
-      text-align: left;
     }
 
-    .path > * {
-      direction: ltr;
-    }
-
+    /* The directory gives way first, so the filename, which is what the eye
+       is looking for, survives as long as there is room for it. */
     .dir {
+      flex: 0 100 auto;
+      min-width: 0;
       color: var(--fg-2);
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
     .name {
+      flex: 0 1 auto;
+      min-width: 0;
       color: inherit;
-      flex: 0 0 auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .from {
