@@ -7,4 +7,5 @@
 pub mod graph;
 pub mod recent;
 pub mod repo;
+pub mod staging;
 pub mod status;

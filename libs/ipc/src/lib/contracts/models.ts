@@ -283,3 +283,77 @@ export interface StashEntry {
   readonly message: string;
   readonly time: number;
 }
+
+// --------------------------------------------------------------------- diff
+
+/** What to diff. Each variant maps to a different pair of git revisions. */
+export type DiffTarget =
+  | { readonly kind: 'worktree'; readonly path: string; readonly origPath: string | null }
+  | { readonly kind: 'index'; readonly path: string; readonly origPath: string | null }
+  | {
+      readonly kind: 'commit';
+      readonly oid: string;
+      readonly parent: string | null;
+      readonly path: string;
+      readonly origPath: string | null;
+    }
+  | { readonly kind: 'stash'; readonly oid: string; readonly path: string }
+  | { readonly kind: 'untracked'; readonly path: string };
+
+export interface DiffOptions {
+  readonly context: number;
+  readonly ignoreWhitespace: boolean;
+  /** Load a file that exceeds the size guard anyway. */
+  readonly forceLarge: boolean;
+}
+
+export interface FileDiff {
+  readonly path: string;
+  readonly origPath: string | null;
+  readonly change: DiffChange;
+  readonly oldMode: string | null;
+  readonly newMode: string | null;
+  readonly isBinary: boolean;
+  readonly tooLarge: boolean;
+  readonly sizeBytes: number;
+  /**
+   * The content was not valid UTF-8. Line-level staging is disabled for such
+   * a file, because a patch built from lossy text would not match the bytes
+   * git holds.
+   */
+  readonly textEncodingLossy: boolean;
+  readonly hunks: readonly Hunk[];
+  readonly additions: number;
+  readonly deletions: number;
+}
+
+export type DiffChange =
+  | 'added'
+  | 'deleted'
+  | 'modified'
+  | 'renamed'
+  | 'copied'
+  | 'typeChanged';
+
+export interface Hunk {
+  readonly id: number;
+  readonly oldStart: number;
+  readonly oldCount: number;
+  readonly newStart: number;
+  readonly newCount: number;
+  /** What git prints after the `@@`, usually the enclosing function. */
+  readonly section: string;
+  readonly lines: readonly DiffLine[];
+}
+
+export interface DiffLine {
+  /** Stable within a file, so a selection can be sent back to the backend. */
+  readonly id: number;
+  readonly kind: LineKind;
+  readonly text: string;
+  readonly oldLine: number | null;
+  readonly newLine: number | null;
+  readonly noNewlineAtEof: boolean;
+}
+
+export type LineKind = 'context' | 'added' | 'removed';

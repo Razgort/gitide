@@ -1,16 +1,18 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   inject,
   OnInit,
 } from '@angular/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { DiffStore, DiffViewer, type HunkActionEvent } from '@gitide/feature-diff';
 import { CommitGraph, LogStore, RefsStore } from '@gitide/feature-graph';
-import { StagingPanel, StatusStore } from '@gitide/feature-staging';
+import { StagingPanel, StatusStore, type FileSelection } from '@gitide/feature-staging';
 import { isTauri } from '@gitide/ipc';
 import { RepoEvents, RepoStore, SettingsStore } from '@gitide/state';
-import { SplitPane, ToastHost, ToastService } from '@gitide/ui';
+import { ConfirmDialog, SplitPane, ToastHost, ToastService } from '@gitide/ui';
 import { StatusBar } from './status-bar';
 import { Toolbar } from './toolbar';
 import { Welcome } from './welcome';
@@ -26,6 +28,8 @@ import { Welcome } from './welcome';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CommitGraph,
+    ConfirmDialog,
+    DiffViewer,
     SplitPane,
     StagingPanel,
     StatusBar,
@@ -33,6 +37,7 @@ import { Welcome } from './welcome';
     Toolbar,
     Welcome,
   ],
+  host: { '(document:keydown.escape)': 'onEscape()' },
   template: `
     @if (repos.isOpen()) {
       <gi-toolbar />
@@ -40,13 +45,18 @@ import { Welcome } from './welcome';
         <gi-split-pane
           side="end"
           [size]="settings.detailWidth()"
-          [min]="280"
-          [max]="640"
+          [min]="300"
+          [max]="720"
           label="Resize the changes panel"
           (sizeChange)="settings.detailWidth.set($event)"
         >
-          <gi-staging-panel giSplitFixed />
-          <gi-commit-graph />
+          <gi-staging-panel giSplitFixed (fileSelected)="openFile($event)" />
+
+          @if (showDiff()) {
+            <gi-diff-viewer (close)="closeDiff()" (hunkAction)="onHunkAction($event)" />
+          } @else {
+            <gi-commit-graph />
+          }
         </gi-split-pane>
       </div>
       <gi-status-bar />
@@ -54,6 +64,7 @@ import { Welcome } from './welcome';
       <gi-welcome />
     }
     <gi-toast-host />
+    <gi-confirm-dialog />
   `,
   styles: `
     :host {
@@ -85,6 +96,7 @@ export class AppShell implements OnInit {
   private readonly events = inject(RepoEvents);
   private readonly toasts = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly diff = inject(DiffStore);
 
   // Constructed here, not where they are used, because each store registers a
   // refresher on creation. A store built lazily by a component that only
@@ -93,6 +105,8 @@ export class AppShell implements OnInit {
   private readonly status = inject(StatusStore);
   private readonly refs = inject(RefsStore);
   private readonly log = inject(LogStore);
+
+  protected readonly showDiff = computed(() => this.diff.isOpen());
 
   async ngOnInit(): Promise<void> {
     const git = await this.repos.checkGit();
@@ -103,6 +117,33 @@ export class AppShell implements OnInit {
     await this.repos.loadRecent();
     await this.events.start();
     this.watchFolderDrops();
+  }
+
+  protected openFile(selection: FileSelection): void {
+    this.diff.openEntry(selection.entry, selection.staged);
+  }
+
+  protected closeDiff(): void {
+    this.diff.close();
+  }
+
+  protected onEscape(): void {
+    if (this.diff.isOpen()) this.diff.close();
+  }
+
+  protected async onHunkAction(event: HunkActionEvent): Promise<void> {
+    // Hunk and line staging land with the patch builder; until then the
+    // buttons act on the whole file, which is honest about what they do.
+    const selection = this.diff.selection();
+    const path = selection?.target.path;
+    if (!path) return;
+
+    const entry = this.status.entries().find((e) => e.path === path);
+    if (!entry) return;
+
+    if (event.action === 'stage') await this.status.stage([path]);
+    else if (event.action === 'unstage') await this.status.unstage([path]);
+    else this.toasts.warning('Discarding a single hunk is not available yet.');
   }
 
   /**

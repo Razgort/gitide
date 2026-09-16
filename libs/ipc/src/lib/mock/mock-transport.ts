@@ -129,6 +129,30 @@ export class MockTransport extends IpcTransport {
           String(args['oid']),
         ) as CommandResult<K>;
 
+      case 'get_diff':
+        return this.require(String(args['repoId'])).diff(
+          args['target'] as never,
+        ) as CommandResult<K>;
+
+      case 'get_file_at':
+        return this.require(String(args['repoId'])).fileAt() as CommandResult<K>;
+
+      case 'stage_files':
+      case 'unstage_files':
+      case 'stage_all':
+      case 'unstage_all':
+      case 'discard_files':
+        // The fake repository does not model index transitions; the UI still
+        // exercises its optimistic path and its refresh.
+        return null as CommandResult<K>;
+
+      case 'commit':
+        return 'c0mm1700000000000000000000000000000000000' as CommandResult<K>;
+
+      case 'get_commit_template':
+      case 'get_head_message':
+        return null as CommandResult<K>;
+
       case 'list_recent_repos':
         return [...this.recent] as CommandResult<K>;
 

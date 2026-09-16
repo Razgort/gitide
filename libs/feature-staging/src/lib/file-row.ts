@@ -15,6 +15,7 @@ import type { FileStatus, StatusEntry } from '@gitide/ipc';
     tabindex: '0',
     '[attr.aria-selected]': 'selected()',
     '[class.selected]': 'selected()',
+    '[class.busy]': 'busy()',
     '(click)': 'activate.emit(entry())',
     '(keydown.enter)': 'activate.emit(entry())',
   },
@@ -29,6 +30,29 @@ import type { FileStatus, StatusEntry } from '@gitide/ipc';
       <span class="name">{{ filename() }}</span>
       @if (renamedFrom(); as from) {
         <span class="from">← {{ from }}</span>
+      }
+    </span>
+
+    <span class="actions">
+      @if (side() === 'unstaged') {
+        <button
+          type="button"
+          title="Discard changes"
+          aria-label="Discard changes"
+          (click)="onDiscard($event)"
+        >
+          ⌫
+        </button>
+      }
+      @if (side() !== 'conflicted') {
+        <button
+          type="button"
+          [attr.title]="side() === 'staged' ? 'Unstage' : 'Stage'"
+          [attr.aria-label]="side() === 'staged' ? 'Unstage' : 'Stage'"
+          (click)="onPrimary($event)"
+        >
+          {{ side() === 'staged' ? '−' : '+' }}
+        </button>
       }
     </span>
   `,
@@ -125,6 +149,43 @@ import type { FileStatus, StatusEntry } from '@gitide/ipc';
       flex: 0 0 auto;
       margin-left: var(--space-2);
     }
+
+    .actions {
+      flex: 0 0 auto;
+      display: flex;
+      gap: 2px;
+      opacity: 0;
+    }
+
+    :host(:hover) .actions,
+    :host(:focus-within) .actions {
+      opacity: 1;
+    }
+
+    :host(.busy) {
+      opacity: 0.55;
+      pointer-events: none;
+    }
+
+    .actions button {
+      width: 20px;
+      height: 20px;
+      display: grid;
+      place-items: center;
+      background: var(--bg-3);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      color: var(--fg-1);
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .actions button:hover {
+      background: var(--bg-hover);
+      color: var(--fg-0);
+    }
   `,
 })
 export class FileRow {
@@ -132,8 +193,24 @@ export class FileRow {
   /** Which list this row is rendered in, which picks the status shown. */
   readonly side = input<'staged' | 'unstaged' | 'conflicted'>('unstaged');
   readonly selected = input(false);
+  /** A staging action is in flight for this path. */
+  readonly busy = input(false);
 
   readonly activate = output<StatusEntry>();
+  /** Stage, or unstage when shown in the staged list. */
+  readonly primaryAction = output<StatusEntry>();
+  readonly discardAction = output<StatusEntry>();
+
+  /** The row itself opens the diff, so an action button must not do both. */
+  protected onPrimary(event: Event): void {
+    event.stopPropagation();
+    this.primaryAction.emit(this.entry());
+  }
+
+  protected onDiscard(event: Event): void {
+    event.stopPropagation();
+    this.discardAction.emit(this.entry());
+  }
 
   protected readonly badgeStatus = computed<FileStatus>(() => {
     const e = this.entry();

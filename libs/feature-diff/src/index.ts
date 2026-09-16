@@ -1,0 +1,6 @@
+export * from './lib/codemirror/diff-decorations';
+export * from './lib/codemirror/diff-document';
+export * from './lib/codemirror/theme';
+export * from './lib/diff-store';
+export * from './lib/diff-viewer';
+export * from './lib/unified-diff-editor';

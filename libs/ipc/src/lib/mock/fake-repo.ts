@@ -1,6 +1,8 @@
 import type {
   ChangedFile,
   Commit,
+  DiffTarget,
+  FileDiff,
   CommitDetail,
   FileStatus,
   LogPage,
@@ -157,6 +159,64 @@ export class FakeRepo {
     ];
   }
 
+  diff(target: DiffTarget): FileDiff {
+    const path = target.path;
+
+    if (path.endsWith('.ico') || path.endsWith('.png')) {
+      return { ...emptyDiff(path), isBinary: true, sizeBytes: 4096 };
+    }
+
+    // A small, realistic modification so the viewer has hunks, line numbers
+    // and a section header to render.
+    const hunks = [
+      {
+        id: 0,
+        oldStart: 12,
+        oldCount: 7,
+        newStart: 12,
+        newCount: 8,
+        section: 'export class Example {',
+        lines: [
+          line(0, 'context', '  constructor(private readonly store: Store) {', 12, 12),
+          line(1, 'context', '    this.load();', 13, 13),
+          line(2, 'removed', '    this.legacyInit();', 14, null),
+          line(3, 'added', '    this.init();', null, 14),
+          line(4, 'added', '    this.warmCache();', null, 15),
+          line(5, 'context', '  }', 15, 16),
+          line(6, 'context', '', 16, 17),
+          line(7, 'context', '  private load(): void {', 17, 18),
+        ],
+      },
+      {
+        id: 1,
+        oldStart: 40,
+        oldCount: 5,
+        newStart: 41,
+        newCount: 5,
+        section: '  private render(): void {',
+        lines: [
+          line(8, 'context', '    const rows = this.store.rows();', 40, 41),
+          line(9, 'removed', '    for (const row of rows) draw(row);', 41, null),
+          line(10, 'added', '    for (const row of rows) this.draw(row);', null, 42),
+          line(11, 'context', '  }', 42, 43),
+          line(12, 'context', '}', 43, 44),
+        ],
+      },
+    ];
+
+    return {
+      ...emptyDiff(path),
+      hunks,
+      additions: 3,
+      deletions: 2,
+      sizeBytes: 2048,
+    };
+  }
+
+  fileAt(): string {
+    return ['export class Example {', '  // mock content', '}', ''].join('\n');
+  }
+
   /** Simulate an external edit, for exercising the refresh path. */
   touch(path: string): void {
     if (this.entries.some((e) => e.path === path)) return;
@@ -229,6 +289,33 @@ function branch(
     committerTime: nowMinus(3600),
     subject: '',
   };
+}
+
+function emptyDiff(path: string): FileDiff {
+  return {
+    path,
+    origPath: null,
+    change: 'modified',
+    oldMode: null,
+    newMode: null,
+    isBinary: false,
+    tooLarge: false,
+    sizeBytes: 0,
+    textEncodingLossy: false,
+    hunks: [],
+    additions: 0,
+    deletions: 0,
+  };
+}
+
+function line(
+  id: number,
+  kind: 'context' | 'added' | 'removed',
+  text: string,
+  oldLine: number | null,
+  newLine: number | null,
+) {
+  return { id, kind, text, oldLine, newLine, noNewlineAtEof: false } as const;
 }
 
 function file(path: string, change: ChangedFile['change']): ChangedFile {

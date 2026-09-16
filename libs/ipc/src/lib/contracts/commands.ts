@@ -11,6 +11,9 @@
 
 import type {
   ChangedFile,
+  DiffOptions,
+  DiffTarget,
+  FileDiff,
   CommitDetail,
   GitInfo,
   LogPage,
@@ -55,6 +58,29 @@ export interface Commands {
     args: { repoId: string; oid: string; parent: string | null };
     result: ChangedFile[];
   };
+
+  // Diff
+  get_diff: {
+    args: { repoId: string; target: DiffTarget; options: DiffOptions | null };
+    result: FileDiff;
+  };
+  get_file_at: { args: { repoId: string; revision: string; path: string }; result: string };
+
+  // Staging and committing
+  stage_files: { args: { repoId: string; paths: string[] }; result: null };
+  unstage_files: { args: { repoId: string; paths: string[] }; result: null };
+  stage_all: { args: { repoId: string }; result: null };
+  unstage_all: { args: { repoId: string }; result: null };
+  discard_files: {
+    args: { repoId: string; paths: string[]; untracked: string[] };
+    result: null;
+  };
+  commit: {
+    args: { repoId: string; message: string; amend: boolean; noVerify: boolean };
+    result: string;
+  };
+  get_commit_template: { args: { repoId: string }; result: string | null };
+  get_head_message: { args: { repoId: string }; result: string | null };
 
   // Recent repositories
   list_recent_repos: { args: NoArgs; result: RecentRepo[] };
