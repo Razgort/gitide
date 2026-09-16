@@ -1,3 +1,5 @@
+export * from './lib/commit-detail';
+export * from './lib/commit-detail-store';
 export * from './lib/commit-graph';
 export * from './lib/graph-lanes';
 export * from './lib/graph-row';
@@ -8,3 +10,4 @@ export * from './lib/log-store';
 export * from './lib/ref-badge';
 export * from './lib/refs-sidebar';
 export * from './lib/refs-store';
+export * from './lib/relative-date';

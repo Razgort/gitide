@@ -123,7 +123,7 @@ export class CommitGraph {
   }
 
   protected isSelected(row: LaidOutRow): boolean {
-    return this.log.selectedOid() === row.input.id;
+    return this.log.selectedRowId() === row.input.id;
   }
 
   protected openMenu(event: { row: LaidOutRow; event: MouseEvent }): void {
@@ -132,9 +132,10 @@ export class CommitGraph {
   }
 
   protected select(row: LaidOutRow): void {
-    // Only real commits have something to show in the detail pane; the
-    // uncommitted-changes row hands the pane over to staging instead.
-    this.log.select(row.input.kind === 'commit' ? row.input.id : null);
+    // Every row is selectable. The store works out what the selection means:
+    // only a commit row has a detail pane, and the uncommitted-changes row
+    // hands the panel back to staging.
+    this.log.select(row.input.id);
   }
 
   /** Fetch the next page before the user reaches the bottom. */

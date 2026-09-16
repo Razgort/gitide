@@ -42,7 +42,13 @@ export class LogStore {
   readonly loading = this._loading.asReadonly();
   readonly error = this._error.asReadonly();
 
-  readonly selectedOid = signal<string | null>(null);
+  /**
+   * The highlighted row. Not necessarily a commit: the uncommitted-changes
+   * row and stash rows are selectable too, and the shell shows a different
+   * panel for each.
+   */
+  private readonly _selectedRowId = signal<string | null>(null);
+  readonly selectedRowId = this._selectedRowId.asReadonly();
 
   /**
    * The rows to draw: uncommitted changes first, then stashes woven in above
@@ -94,11 +100,20 @@ export class LogStore {
   readonly graphRows = computed(() => this.layout().rows);
   readonly laneCount = computed(() => graphWidth(this.graphRows()));
 
-  readonly selectedCommit = computed(() => {
-    const oid = this.selectedOid();
-    if (!oid) return null;
-    return this._commits().find((c) => c.oid === oid) ?? null;
+  /** The selected row, whatever its kind. */
+  readonly selectedRow = computed(() => {
+    const id = this._selectedRowId();
+    if (!id) return null;
+    return this.rows().find((row) => row.id === id) ?? null;
   });
+
+  /** The selected commit's id, or null when the selection is not a commit. */
+  readonly selectedOid = computed(() => {
+    const row = this.selectedRow();
+    return row?.kind === 'commit' ? row.id : null;
+  });
+
+  readonly selectedCommit = computed(() => this.selectedRow()?.commit ?? null);
 
   constructor() {
     // Refs and HEAD change which commits exist and how they are decorated.
@@ -131,7 +146,7 @@ export class LogStore {
       this._total.set(0);
       this._hasMore.set(false);
       this._error.set(null);
-      this.selectedOid.set(null);
+      this._selectedRowId.set(null);
       return;
     }
 
@@ -147,19 +162,18 @@ export class LogStore {
       });
       if (this.coordinator.isStale(generation)) return;
 
-      const previous = this.selectedOid();
+      const previous = this._selectedRowId();
       this.generationToken = page.generation;
       this._commits.set(page.commits);
       this._total.set(page.total);
       this._hasMore.set(page.hasMore);
       this._error.set(null);
 
-      // Keep the selection when the commit survived the reload; otherwise fall
-      // back to HEAD so the detail pane is never blank.
+      // Keep the selection when the commit survived the reload. Otherwise
+      // clear it rather than jumping to another commit: the pane falls back to
+      // the working tree, which is where the user would have looked anyway.
       const stillThere = previous && page.commits.some((c) => c.oid === previous);
-      if (!stillThere) {
-        this.selectedOid.set(page.commits[0]?.oid ?? null);
-      }
+      if (!stillThere) this._selectedRowId.set(null);
     } catch (thrown) {
       if (!this.coordinator.isStale(generation)) this._error.set(GitError.from(thrown));
     } finally {
@@ -200,8 +214,9 @@ export class LogStore {
     }
   }
 
-  select(oid: string | null): void {
-    this.selectedOid.set(oid);
+  /** Highlight a row by its id, which is a commit oid for commit rows. */
+  select(rowId: string | null): void {
+    this._selectedRowId.set(rowId);
   }
 
   clear(): void {
@@ -209,7 +224,7 @@ export class LogStore {
     this._total.set(0);
     this._hasMore.set(false);
     this._error.set(null);
-    this.selectedOid.set(null);
+    this._selectedRowId.set(null);
     this.generationToken = null;
   }
 }

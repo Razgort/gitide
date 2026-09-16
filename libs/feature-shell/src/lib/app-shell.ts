@@ -7,15 +7,20 @@ import {
   inject,
   OnInit,
   signal,
+  untracked,
+  viewChild,
 } from '@angular/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { ConflictResolver, ConflictStore } from '@gitide/feature-conflicts';
 import { DiffStore, DiffViewer, type HunkActionEvent } from '@gitide/feature-diff';
 import {
+  CommitDetail,
+  CommitDetailStore,
   CommitGraph,
   LogStore,
   RefsSidebar,
   RefsStore,
+  type CommitFileSelection,
   type LaidOutRow,
 } from '@gitide/feature-graph';
 import type { RefDecoration } from '@gitide/ipc';
@@ -55,6 +60,7 @@ type CentreView = 'graph' | 'diff' | 'conflicts';
   selector: 'gi-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CommitDetail,
     CommitGraph,
     ConfirmDialog,
     ConflictResolver,
@@ -92,7 +98,16 @@ type CentreView = 'graph' | 'diff' | 'conflicts';
             label="Resize the changes panel"
             (sizeChange)="settings.detailWidth.set($event)"
           >
-            <gi-staging-panel giSplitFixed (fileSelected)="openFile($event)" />
+            <div class="side" giSplitFixed>
+              @if (showsCommit()) {
+                <gi-commit-detail
+                  (fileSelected)="openCommitFile($event)"
+                  (goTo)="goToCommit($event)"
+                />
+              } @else {
+                <gi-staging-panel (fileSelected)="openFile($event)" />
+              }
+            </div>
 
             <div class="centre">
               <gi-operation-banner (resolve)="openConflicts()" />
@@ -106,6 +121,7 @@ type CentreView = 'graph' | 'diff' | 'conflicts';
                 }
                 @default {
                   <gi-commit-graph
+                    #graph
                     (rowMenu)="commitMenu($event)"
                     (refMenu)="badgeMenu($event)"
                   />
@@ -160,6 +176,20 @@ type CentreView = 'graph' | 'diff' | 'conflicts';
       flex: 1 1 auto;
       min-height: 0;
     }
+
+    /* One projected element, so the split pane keeps a single fixed child
+       whichever panel is showing. */
+    .side {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
+    .side > * {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
   `,
 })
 export class AppShell implements OnInit {
@@ -180,9 +210,19 @@ export class AppShell implements OnInit {
   private readonly status = inject(StatusStore);
   protected readonly refs = inject(RefsStore);
   private readonly log = inject(LogStore);
+  private readonly commitDetail = inject(CommitDetailStore);
   private readonly operations = inject(OperationsStore);
 
+  private readonly graph = viewChild<CommitGraph>('graph');
+
   private readonly resolving = signal(false);
+
+  /**
+   * The right-hand panel answers "what is in this change". Which change that
+   * is depends on the graph: a commit if one is selected, the working tree
+   * otherwise, including when the uncommitted-changes row is the selection.
+   */
+  protected readonly showsCommit = computed(() => this.commitDetail.isOpen());
 
   protected readonly view = computed<CentreView>(() => {
     if (this.resolving() && this.status.conflicted().length > 0) return 'conflicts';
@@ -190,6 +230,13 @@ export class AppShell implements OnInit {
   });
 
   constructor() {
+    // A diff belongs to the row it was opened from. Moving to another row
+    // would leave a file from a commit that is no longer selected on screen.
+    effect(() => {
+      this.log.selectedRowId();
+      untracked(() => this.diff.close());
+    });
+
     // Leave the resolver as soon as the last conflict is gone, rather than
     // stranding the user on an empty pane.
     effect(() => {
@@ -218,6 +265,27 @@ export class AppShell implements OnInit {
       return;
     }
     this.diff.openEntry(selection.entry, selection.staged);
+  }
+
+  /** A file inside the selected commit; the diff opens in the centre. */
+  protected openCommitFile(selection: CommitFileSelection): void {
+    this.diff.openCommitFile(
+      selection.oid,
+      selection.parent,
+      selection.path,
+      selection.origPath,
+    );
+  }
+
+  /** Follow a parent link out of the detail pane. */
+  protected goToCommit(oid: string): void {
+    const loaded = this.log.graphRows().some((row) => row.input.id === oid);
+    if (!loaded) {
+      this.toasts.warning('That commit is not in the current view.');
+      return;
+    }
+    this.log.select(oid);
+    this.graph()?.scrollTo(oid);
   }
 
   protected openConflicts(): void {

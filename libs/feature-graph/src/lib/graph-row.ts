@@ -3,6 +3,7 @@ import type { RefDecoration } from '@gitide/ipc';
 import { GraphLanes } from './graph-lanes';
 import type { LaidOutRow } from './layout/graph-types';
 import { RefBadge } from './ref-badge';
+import { absoluteDate, relativeDate } from './relative-date';
 
 /** How many badges fit before the rest collapse into a counter. */
 const MAX_BADGES = 3;
@@ -180,7 +181,7 @@ export class GraphRow {
   protected readonly tooltip = computed(() => {
     const commit = this.row().input.commit;
     if (!commit) return this.text();
-    const when = new Date(commit.author.time * 1000).toLocaleString();
+    const when = absoluteDate(commit.author.time);
     const body = commit.body ? `\n\n${commit.body}` : '';
     return `${commit.subject}${body}\n\n${commit.author.name} <${commit.author.email}>\n${when}`;
   });
@@ -198,26 +199,4 @@ function rank(decoration: RefDecoration): number {
     default:
       return 4;
   }
-}
-
-const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ['year', 31_536_000],
-  ['month', 2_592_000],
-  ['week', 604_800],
-  ['day', 86_400],
-  ['hour', 3600],
-  ['minute', 60],
-];
-
-/** "3 days ago" reads faster than a timestamp when scanning a list. */
-function relativeDate(unixSeconds: number): string {
-  const delta = unixSeconds - Date.now() / 1000;
-  const magnitude = Math.abs(delta);
-  for (const [unit, seconds] of UNITS) {
-    if (magnitude >= seconds) {
-      return RELATIVE.format(Math.round(delta / seconds), unit);
-    }
-  }
-  return RELATIVE.format(Math.round(delta), 'second');
 }
