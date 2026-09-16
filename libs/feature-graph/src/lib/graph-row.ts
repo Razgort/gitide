@@ -17,6 +17,7 @@ const MAX_BADGES = 3;
     '[attr.aria-selected]': 'selected()',
     '[class.selected]': 'selected()',
     '[attr.data-kind]': 'row().input.kind',
+    '[class.is-head]': 'isHead()',
     '(click)': 'activate.emit(row())',
     '(contextmenu)': 'menu.emit({ row: row(), event: $event })',
   },
@@ -25,7 +26,7 @@ const MAX_BADGES = 3;
 
     <span class="subject" [attr.title]="tooltip()">
       @for (badge of visibleBadges(); track badge.kind + badge.name) {
-        <gi-ref-badge [decoration]="badge" />
+        <gi-ref-badge [decoration]="badge" (menu)="refMenu.emit($event)" />
       }
       @if (hiddenBadgeCount() > 0) {
         <span class="more" [attr.title]="hiddenNames()">+{{ hiddenBadgeCount() }}</span>
@@ -50,6 +51,7 @@ const MAX_BADGES = 3;
       cursor: default;
       user-select: none;
       white-space: nowrap;
+      position: relative;
     }
 
     :host(:hover) {
@@ -59,6 +61,26 @@ const MAX_BADGES = 3;
     :host(.selected) {
       background: var(--accent-dim);
       color: var(--fg-0);
+    }
+
+    /* A rail down the left edge, so the commit you are on stays findable
+       while scrolling past hundreds of rows. */
+    :host(.is-head)::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--accent);
+    }
+
+    :host(.is-head) {
+      background: color-mix(in srgb, var(--accent) 7%, transparent);
+    }
+
+    :host(.is-head.selected) {
+      background: var(--accent-dim);
     }
 
     :host([data-kind='wip']) .text,
@@ -113,6 +135,12 @@ export class GraphRow {
 
   readonly activate = output<LaidOutRow>();
   readonly menu = output<{ row: LaidOutRow; event: MouseEvent }>();
+  readonly refMenu = output<{ decoration: RefDecoration; event: MouseEvent }>();
+
+  /** True for the row HEAD points at, wherever the user has scrolled to. */
+  protected readonly isHead = computed(() =>
+    (this.row().input.refs ?? []).some((ref) => ref.isHead),
+  );
 
   private readonly badges = computed<readonly RefDecoration[]>(() => {
     const input = this.row().input;

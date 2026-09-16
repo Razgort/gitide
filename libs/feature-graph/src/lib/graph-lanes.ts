@@ -35,6 +35,16 @@ import type { LaidOutRow } from './layout/graph-types';
           stroke-linecap="round"
         />
       }
+      @if (isHead()) {
+        <circle
+          [attr.cx]="nodeX()"
+          [attr.cy]="rowHeight / 2"
+          [attr.r]="nodeRadius() + 3"
+          fill="none"
+          stroke="var(--accent)"
+          stroke-width="1.5"
+        />
+      }
       <circle
         [attr.cx]="nodeX()"
         [attr.cy]="rowHeight / 2"
@@ -77,6 +87,12 @@ export class GraphLanes {
   });
 
   protected readonly isHollow = computed(() => this.row().input.kind !== 'commit');
+
+  /** A ring around the node HEAD points at, so it is visible in the lanes
+   *  themselves and not only in the labels. */
+  protected readonly isHead = computed(() =>
+    (this.row().input.refs ?? []).some((ref) => ref.isHead),
+  );
 
   protected colourOf(index: number): string {
     return laneColour(index);

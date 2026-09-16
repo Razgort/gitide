@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { Ref, StashEntry } from '@gitide/ipc';
-import { GitActions } from '@gitide/feature-operations';
+import { branchMenuItems, GitActions, tagMenuItems } from '@gitide/feature-operations';
 import { RepoStore } from '@gitide/state';
 import { ContextMenuService } from '@gitide/ui';
 import { RefsStore } from './refs-store';
@@ -488,72 +488,20 @@ export class RefsSidebar {
   }
 
   protected branchMenu(ref: Ref, event: MouseEvent): void {
-    const remote = ref.kind === 'remoteBranch';
-    const current = this.repos.headLabel();
-    const remoteBranches = this.refs.refs().filter((r) => r.kind === 'remoteBranch');
-
-    this.menu.show(event, [
-      {
-        label: ref.isHead ? 'Already checked out' : `Check out ${ref.shortName}`,
-        disabled: ref.isHead,
-        run: () => this.actions.checkoutBranch(ref),
-      },
-      { label: 'Show only this branch', run: () => this.refs.showOnly(ref) },
-      { separator: true, label: '' },
-      {
-        label: `Merge into ${current ?? 'HEAD'}`,
-        disabled: ref.isHead || !current,
-        run: () => this.actions.merge(ref.shortName),
-      },
-      {
-        label: `Rebase ${current ?? 'HEAD'} onto this`,
-        disabled: ref.isHead || !current,
-        run: () => this.actions.rebase(null, ref.shortName),
-      },
-      {
-        label: 'Create a branch here',
-        run: () => this.actions.createBranch(ref.shortName, ref.shortName),
-      },
-      { label: 'Create a tag here', run: () => this.actions.createTag(ref.oid, ref.shortName) },
-      {
-        label: `Reset ${current ?? 'HEAD'} to this`,
-        disabled: !current,
-        destructive: true,
-        run: () => this.actions.reset(ref.oid, ref.shortName),
-      },
-      { separator: true, label: '' },
-      !remote && { label: 'Rename…', run: () => this.actions.renameBranch(ref) },
-      !remote && {
-        label: 'Set upstream…',
-        run: () => this.actions.setUpstream(ref, remoteBranches),
-      },
-      !remote && {
-        label: 'Delete…',
-        disabled: ref.isHead,
-        destructive: true,
-        run: () => this.actions.deleteBranch(ref),
-      },
-      remote && {
-        label: 'Delete on the remote…',
-        destructive: true,
-        run: () => this.actions.deleteRemoteBranch(ref),
-      },
-    ]);
+    const items =
+      ref.kind === 'tag'
+        ? tagMenuItems(ref, this.actions)
+        : branchMenuItems(ref, {
+            actions: this.actions,
+            currentBranch: this.repos.headLabel(),
+            remoteBranches: this.refs.refs().filter((r) => r.kind === 'remoteBranch'),
+            onShowOnly: (target) => this.refs.showOnly(target),
+          });
+    this.menu.show(event, items);
   }
 
   protected tagMenu(ref: Ref, event: MouseEvent): void {
-    this.menu.show(event, [
-      {
-        label: 'Check out this tag',
-        run: () => this.actions.checkoutCommit(ref.peeledOid ?? ref.oid),
-      },
-      {
-        label: 'Create a branch here',
-        run: () => this.actions.createBranch(ref.shortName, ref.shortName),
-      },
-      { separator: true, label: '' },
-      { label: 'Delete tag…', destructive: true, run: () => this.actions.deleteTag(ref) },
-    ]);
+    this.menu.show(event, tagMenuItems(ref, this.actions));
   }
 
   protected stashMenu(stash: StashEntry, event: MouseEvent): void {

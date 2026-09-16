@@ -18,7 +18,14 @@ import {
   RefsStore,
   type LaidOutRow,
 } from '@gitide/feature-graph';
-import { GitActions, OperationBanner, OperationsStore } from '@gitide/feature-operations';
+import type { RefDecoration } from '@gitide/ipc';
+import {
+  branchMenuItems,
+  GitActions,
+  OperationBanner,
+  OperationsStore,
+  tagMenuItems,
+} from '@gitide/feature-operations';
 import { StagingPanel, StatusStore, type FileSelection } from '@gitide/feature-staging';
 import { isTauri } from '@gitide/ipc';
 import { RepoEvents, RepoStore, SettingsStore } from '@gitide/state';
@@ -98,7 +105,10 @@ type CentreView = 'graph' | 'diff' | 'conflicts';
                   <gi-diff-viewer (close)="closeDiff()" (hunkAction)="onHunkAction($event)" />
                 }
                 @default {
-                  <gi-commit-graph (rowMenu)="commitMenu($event)" />
+                  <gi-commit-graph
+                    (rowMenu)="commitMenu($event)"
+                    (refMenu)="badgeMenu($event)"
+                  />
                 }
               }
             </div>
@@ -160,7 +170,7 @@ export class AppShell implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly diff = inject(DiffStore);
   private readonly conflicts = inject(ConflictStore);
-  private readonly actions = inject(GitActions);
+  protected readonly actions = inject(GitActions);
   private readonly menu = inject(ContextMenuService);
 
   // Constructed here, not where they are used, because each store registers a
@@ -168,7 +178,7 @@ export class AppShell implements OnInit {
   // appears once a repository is open would miss that repository's first
   // refresh.
   private readonly status = inject(StatusStore);
-  private readonly refs = inject(RefsStore);
+  protected readonly refs = inject(RefsStore);
   private readonly log = inject(LogStore);
   private readonly operations = inject(OperationsStore);
 
@@ -235,6 +245,44 @@ export class AppShell implements OnInit {
     if (event.action === 'stage') await this.status.stage([path]);
     else if (event.action === 'unstage') await this.status.unstage([path]);
     else this.toasts.warning('Discarding a single hunk is not available yet.');
+  }
+
+  /**
+   * The menu for a branch or tag label in the graph.
+   *
+   * The same entries as the sidebar, because the answer to "what can I do
+   * with this branch" should not depend on where it was right-clicked.
+   */
+  protected badgeMenu({
+    decoration,
+    event,
+  }: {
+    decoration: RefDecoration;
+    event: MouseEvent;
+  }): void {
+    // The graph carries decorations, not full refs; the real one has the
+    // upstream and worktree information the menu needs.
+    const ref = this.refs
+      .refs()
+      .find((r) => r.kind === decoration.kind && r.shortName === decoration.name);
+
+    if (!ref) {
+      // A detached HEAD decorates a commit without naming a branch.
+      this.menu.show(event, [{ label: 'Detached HEAD', disabled: true }]);
+      return;
+    }
+
+    const items =
+      ref.kind === 'tag'
+        ? tagMenuItems(ref, this.actions)
+        : branchMenuItems(ref, {
+            actions: this.actions,
+            currentBranch: this.repos.headLabel(),
+            remoteBranches: this.refs.refs().filter((r) => r.kind === 'remoteBranch'),
+            onShowOnly: (target) => this.refs.showOnly(target),
+          });
+
+    this.menu.show(event, items);
   }
 
   /** The menu for a row of the graph. */

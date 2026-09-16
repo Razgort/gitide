@@ -7,6 +7,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import type { RefDecoration } from '@gitide/ipc';
 import { EmptyState } from '@gitide/ui';
 import { GraphRow } from './graph-row';
 import type { LaidOutRow } from './layout/graph-types';
@@ -55,6 +56,7 @@ import { LogStore, PREFETCH_ROWS } from './log-store';
             [selected]="isSelected(row)"
             (activate)="select($event)"
             (menu)="openMenu($event)"
+            (refMenu)="refMenu.emit($event)"
           />
         </div>
       </cdk-virtual-scroll-viewport>
@@ -105,6 +107,8 @@ import { LogStore, PREFETCH_ROWS } from './log-store';
 export class CommitGraph {
   /** A row was right-clicked; the shell builds the menu. */
   readonly rowMenu = output<{ row: LaidOutRow; event: MouseEvent }>();
+  /** A branch or tag badge was right-clicked. */
+  readonly refMenu = output<{ decoration: RefDecoration; event: MouseEvent }>();
 
   protected readonly log = inject(LogStore);
   protected readonly rowHeight = ROW_HEIGHT;

@@ -9,7 +9,9 @@ export interface MenuItem {
   readonly destructive?: boolean;
   /** A horizontal rule instead of an entry. */
   readonly separator?: boolean;
-  readonly hint?: string;
+  /** `undefined` is allowed explicitly, so a caller can compute it inline
+   *  under `exactOptionalPropertyTypes`. */
+  readonly hint?: string | undefined;
 }
 
 interface OpenMenu {
