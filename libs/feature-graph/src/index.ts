@@ -1,4 +1,7 @@
 export * from './lib/commit-detail';
+export * from './lib/dnd/drag-ref';
+export * from './lib/dnd/drag-refs';
+export * from './lib/dnd/drop-ref';
 export * from './lib/commit-detail-store';
 export * from './lib/commit-graph';
 export * from './lib/graph-lanes';

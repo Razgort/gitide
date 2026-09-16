@@ -17,19 +17,23 @@ import {
   CommitDetail,
   CommitDetailStore,
   CommitGraph,
+  DragRefs,
   LogStore,
   RefsSidebar,
   RefsStore,
   type CommitFileSelection,
   type LaidOutRow,
+  type RefDrop,
 } from '@gitide/feature-graph';
 import type { RefDecoration } from '@gitide/ipc';
 import {
   branchMenuItems,
+  dropMenuItems,
   GitActions,
   OperationBanner,
   OperationsStore,
   tagMenuItems,
+  type DropLanding,
 } from '@gitide/feature-operations';
 import { StagingPanel, StatusStore, type FileSelection } from '@gitide/feature-staging';
 import { isTauri } from '@gitide/ipc';
@@ -204,6 +208,7 @@ export class AppShell implements OnInit {
   protected readonly actions = inject(GitActions);
   private readonly menu = inject(ContextMenuService);
   private readonly confirm = inject(ConfirmService);
+  private readonly drags = inject(DragRefs);
 
   // Constructed here, not where they are used, because each store registers a
   // refresher on creation. A store built lazily by a component that only
@@ -232,6 +237,8 @@ export class AppShell implements OnInit {
   });
 
   constructor() {
+    this.drags.setHandler((drop) => this.onRefDropped(drop));
+
     // A diff belongs to the row it was opened from. Moving to another row
     // would leave a file from a commit that is no longer selected on screen.
     effect(() => {
@@ -368,6 +375,43 @@ export class AppShell implements OnInit {
           });
 
     this.menu.show(event, items);
+  }
+
+  /**
+   * A branch was dragged onto something.
+   *
+   * The gesture says which two things are involved, not what to do with
+   * them: dragging A onto B reads equally well as a rebase and as a merge,
+   * and either one rewrites work. The menu opens where the pointer let go.
+   */
+  private onRefDropped(drop: RefDrop): void {
+    const refs = this.refs.refs();
+    const source = refs.find(
+      (r) => r.kind === drop.source.kind && r.shortName === drop.source.name,
+    );
+    if (!source) return;
+
+    // Bound once: a property read inside the closure below would lose the
+    // narrowing the check above just gained.
+    const target = drop.target;
+    let landing: DropLanding | null = null;
+    if (target.kind === 'commit') {
+      landing = { kind: 'commit', oid: target.oid, label: target.label };
+    } else {
+      const onto = refs.find(
+        (r) => r.kind === target.ref.kind && r.shortName === target.ref.name,
+      );
+      if (onto) landing = { kind: 'ref', ref: onto };
+    }
+    if (!landing) return;
+
+    this.menu.show(
+      drop.event,
+      dropMenuItems(source, landing, {
+        actions: this.actions,
+        currentBranch: this.repos.headLabel(),
+      }),
+    );
   }
 
   /** The menu for a row of the graph. */

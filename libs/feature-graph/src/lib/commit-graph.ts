@@ -9,9 +9,11 @@ import {
 } from '@angular/core';
 import type { RefDecoration } from '@gitide/ipc';
 import { EmptyState } from '@gitide/ui';
+import { DropRef } from './dnd/drop-ref';
 import { GraphRow } from './graph-row';
 import type { LaidOutRow } from './layout/graph-types';
 import { ROW_HEIGHT } from './layout/geometry';
+import type { DropTarget } from './dnd/drag-refs';
 import { LogStore, PREFETCH_ROWS } from './log-store';
 
 /**
@@ -24,7 +26,7 @@ import { LogStore, PREFETCH_ROWS } from './log-store';
 @Component({
   selector: 'gi-commit-graph',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScrollingModule, GraphRow, EmptyState],
+  imports: [ScrollingModule, DropRef, GraphRow, EmptyState],
   template: `
     @if (log.error(); as error) {
       <gi-empty-state title="The history could not be read" [hint]="error.message" />
@@ -54,6 +56,7 @@ import { LogStore, PREFETCH_ROWS } from './log-store';
             [row]="row"
             [lanes]="log.laneCount()"
             [selected]="isSelected(row)"
+            [giDropRef]="dropTarget(row)"
             (activate)="select($event)"
             (menu)="openMenu($event)"
             (refMenu)="refMenu.emit($event)"
@@ -120,6 +123,18 @@ export class CommitGraph {
 
   protected trackRow(_index: number, row: LaidOutRow): string {
     return row.input.id;
+  }
+
+  /** Where a branch dropped on this row would land. */
+  protected dropTarget(row: LaidOutRow): DropTarget | null {
+    // The uncommitted-changes row and stash rows are not somewhere a
+    // branch can be put.
+    if (row.input.kind !== 'commit') return null;
+    return {
+      kind: 'commit',
+      oid: row.input.id,
+      label: row.input.id.slice(0, 7),
+    };
   }
 
   protected isSelected(row: LaidOutRow): boolean {

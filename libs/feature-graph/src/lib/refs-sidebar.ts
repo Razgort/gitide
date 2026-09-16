@@ -4,6 +4,8 @@ import type { Ref, StashEntry } from '@gitide/ipc';
 import { branchMenuItems, GitActions, tagMenuItems } from '@gitide/feature-operations';
 import { RepoStore } from '@gitide/state';
 import { ContextMenuService } from '@gitide/ui';
+import { DragRef } from './dnd/drag-ref';
+import { DropRef } from './dnd/drop-ref';
 import { RefsStore } from './refs-store';
 
 type Section = 'local' | 'remotes' | 'tags' | 'stashes';
@@ -18,7 +20,7 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
 @Component({
   selector: 'gi-refs-sidebar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [DragRef, DropRef, FormsModule],
   template: `
     <div class="filter">
       <input
@@ -60,6 +62,8 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
               class="row"
               [class.current]="ref.isHead"
               [class.hidden]="refs.isHidden(ref)"
+              [giDragRef]="{ kind: ref.kind, name: ref.shortName }"
+              [giDropRef]="{ kind: 'ref', ref: { kind: ref.kind, name: ref.shortName } }"
               (contextmenu)="branchMenu(ref, $event)"
               (dblclick)="actions.checkoutBranch(ref)"
             >
@@ -127,6 +131,8 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
               <div
                 class="row remote"
                 [class.hidden]="refs.isHidden(ref)"
+                [giDragRef]="{ kind: ref.kind, name: ref.shortName }"
+                [giDropRef]="{ kind: 'ref', ref: { kind: ref.kind, name: ref.shortName } }"
                 (contextmenu)="branchMenu(ref, $event)"
                 (dblclick)="actions.checkoutBranch(ref)"
               >

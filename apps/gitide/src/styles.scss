@@ -46,3 +46,32 @@ code,
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Dragging a branch. The ghost follows the pointer from the document body,
+   so it cannot live in a component stylesheet, and it must not take pointer
+   events or it would hide the very thing being aimed at. */
+.gi-drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  padding: 1px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--accent);
+  background: var(--bg-3);
+  color: var(--fg-0);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  box-shadow: var(--shadow-2);
+  opacity: 0.95;
+}
+
+.gi-dragging {
+  opacity: 0.5;
+}
+
+.gi-drop-over {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--accent-dim);
+}

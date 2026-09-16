@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import type { RefDecoration } from '@gitide/ipc';
+import { DragRef } from './dnd/drag-ref';
+import { DropRef } from './dnd/drop-ref';
 import { GraphLanes } from './graph-lanes';
 import type { LaidOutRow } from './layout/graph-types';
 import { RefBadge } from './ref-badge';
@@ -12,7 +14,7 @@ const MAX_BADGES = 3;
 @Component({
   selector: 'gi-graph-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [GraphLanes, RefBadge],
+  imports: [DragRef, DropRef, GraphLanes, RefBadge],
   host: {
     role: 'option',
     '[attr.aria-selected]': 'selected()',
@@ -27,7 +29,12 @@ const MAX_BADGES = 3;
 
     <span class="subject" [attr.title]="tooltip()">
       @for (badge of visibleBadges(); track badge.kind + badge.name) {
-        <gi-ref-badge [decoration]="badge" (menu)="refMenu.emit($event)" />
+        <gi-ref-badge
+          [decoration]="badge"
+          [giDragRef]="badge"
+          [giDropRef]="{ kind: 'ref', ref: badge }"
+          (menu)="refMenu.emit($event)"
+        />
       }
       @if (hiddenBadgeCount() > 0) {
         <span class="more" [attr.title]="hiddenNames()">+{{ hiddenBadgeCount() }}</span>
