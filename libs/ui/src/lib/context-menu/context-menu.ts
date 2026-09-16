@@ -23,7 +23,9 @@ interface OpenMenu {
 /** Estimated size, used only to keep the menu inside the window. */
 const ITEM_HEIGHT = 26;
 const SEPARATOR_HEIGHT = 7;
-const MENU_WIDTH = 240;
+/* Branch names are long and the menu labels embed them, so this is wide
+   enough that the useful half survives the ellipsis. */
+const MENU_WIDTH = 340;
 const MARGIN = 8;
 
 @Service()
@@ -72,7 +74,7 @@ export class ContextMenuService {
               role="menuitem"
               [disabled]="item.disabled"
               [class.destructive]="item.destructive"
-              [attr.title]="item.hint ?? null"
+              [attr.title]="item.hint ?? item.label"
               (click)="pick(item)"
             >
               {{ item.label }}

@@ -26,6 +26,11 @@ import type { RefDecoration } from '@gitide/ipc';
   `,
   styles: `
     :host {
+      /* A named variable rather than the currentcolor keyword, which resolves
+         against the element using it: the pill sets its own text colour, so
+         it would end up with that dark text as its background. */
+      --badge-colour: var(--fg-1);
+
       display: inline-flex;
       align-items: center;
       gap: 3px;
@@ -36,7 +41,7 @@ import type { RefDecoration } from '@gitide/ipc';
       border-radius: 9px;
       border: 1px solid var(--border-strong);
       background: var(--bg-3);
-      color: var(--fg-1);
+      color: var(--badge-colour);
       font-size: var(--text-xs);
       line-height: 1;
       white-space: nowrap;
@@ -44,30 +49,30 @@ import type { RefDecoration } from '@gitide/ipc';
     }
 
     :host([data-kind='localBranch']) {
+      --badge-colour: var(--lane-0);
       border-color: color-mix(in srgb, var(--lane-0) 55%, transparent);
-      color: var(--lane-0);
     }
 
     :host([data-kind='remoteBranch']) {
+      --badge-colour: var(--fg-2);
       border-color: color-mix(in srgb, var(--fg-2) 55%, transparent);
-      color: var(--fg-2);
     }
 
     :host([data-kind='tag']) {
+      --badge-colour: var(--st-modified);
       border-color: color-mix(in srgb, var(--st-modified) 55%, transparent);
-      color: var(--st-modified);
     }
 
     :host([data-kind='head']) {
+      --badge-colour: var(--warn);
       border-color: var(--warn);
-      color: var(--warn);
     }
 
     /* The branch you are on: filled, outlined and carrying the HEAD pill. */
     :host(.head) {
-      background: color-mix(in srgb, currentcolor 20%, var(--bg-3));
-      border-color: currentcolor;
-      box-shadow: 0 0 0 1px color-mix(in srgb, currentcolor 35%, transparent);
+      background: color-mix(in srgb, var(--badge-colour) 20%, var(--bg-3));
+      border-color: var(--badge-colour);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--badge-colour) 35%, transparent);
       font-weight: 600;
       padding-left: 3px;
     }
@@ -76,12 +81,12 @@ import type { RefDecoration } from '@gitide/ipc';
       display: inline-block;
       padding: 0 4px;
       border-radius: 7px;
-      background: currentcolor;
+      background: var(--badge-colour);
       font-size: 9px;
       font-weight: 700;
       letter-spacing: 0.04em;
       line-height: 13px;
-      /* The text takes the badge background so it reads as a cut-out. */
+      /* Reads as a cut-out: the label takes the window background. */
       color: var(--bg-0);
     }
 
