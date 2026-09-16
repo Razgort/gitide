@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import {
   GitError,
   IpcTransport,
@@ -15,7 +15,7 @@ import { RefreshCoordinator, RepoStore } from '@gitide/state';
  * The graph needs these to decorate rows, and the sidebar renders them
  * directly, so they live in one store rather than being fetched twice.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class RefsStore {
   private readonly ipc = inject(IpcTransport);
   private readonly repos = inject(RepoStore);

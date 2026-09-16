@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { Ref } from '@gitide/ipc';
+import type { Ref, StashEntry } from '@gitide/ipc';
+import { GitActions } from '@gitide/feature-operations';
+import { RepoStore } from '@gitide/state';
+import { ContextMenuService } from '@gitide/ui';
 import { RefsStore } from './refs-store';
 
 type Section = 'local' | 'remotes' | 'tags' | 'stashes';
@@ -53,16 +56,20 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
         </header>
         @if (isOpen('local')) {
           @for (ref of localBranches(); track ref.fullName) {
-            <div class="row" [class.current]="ref.isHead" [class.hidden]="refs.isHidden(ref)">
+            <div
+              class="row"
+              [class.current]="ref.isHead"
+              [class.hidden]="refs.isHidden(ref)"
+              (contextmenu)="branchMenu(ref, $event)"
+              (dblclick)="actions.checkoutBranch(ref)"
+            >
               <input
                 type="checkbox"
                 [checked]="!refs.isHidden(ref)"
                 (change)="refs.toggle(ref)"
                 [attr.aria-label]="'Show ' + ref.shortName + ' in the graph'"
               />
-              <span class="name" [attr.title]="titleFor(ref)" (dblclick)="refs.showOnly(ref)">
-                {{ ref.shortName }}
-              </span>
+              <span class="name" [attr.title]="titleFor(ref)">{{ ref.shortName }}</span>
               @if (ref.upstream; as upstream) {
                 <span class="track">
                   @if (upstream.gone) {
@@ -117,16 +124,19 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
               <span>{{ group.remote }}</span>
             </div>
             @for (ref of group.branches; track ref.fullName) {
-              <div class="row remote" [class.hidden]="refs.isHidden(ref)">
+              <div
+                class="row remote"
+                [class.hidden]="refs.isHidden(ref)"
+                (contextmenu)="branchMenu(ref, $event)"
+                (dblclick)="actions.checkoutBranch(ref)"
+              >
                 <input
                   type="checkbox"
                   [checked]="!refs.isHidden(ref)"
                   (change)="refs.toggle(ref)"
                   [attr.aria-label]="'Show ' + ref.shortName + ' in the graph'"
                 />
-                <span class="name" [attr.title]="titleFor(ref)" (dblclick)="refs.showOnly(ref)">
-                  {{ shortRemote(ref) }}
-                </span>
+                <span class="name" [attr.title]="titleFor(ref)">{{ shortRemote(ref) }}</span>
               </div>
             }
           } @empty {
@@ -145,7 +155,7 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
         </header>
         @if (isOpen('tags')) {
           @for (ref of tags(); track ref.fullName) {
-            <div class="row tag">
+            <div class="row tag" (contextmenu)="tagMenu(ref, $event)">
               <span class="glyph" aria-hidden="true">⌂</span>
               <span class="name" [attr.title]="titleFor(ref)">{{ ref.shortName }}</span>
             </div>
@@ -165,7 +175,7 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
         </header>
         @if (isOpen('stashes')) {
           @for (stash of refs.stashes(); track stash.oid) {
-            <div class="row stash">
+            <div class="row stash" (contextmenu)="stashMenu(stash, $event)">
               <span class="glyph" aria-hidden="true">≡</span>
               <span class="name" [attr.title]="stash.refName">{{ stash.message }}</span>
             </div>
@@ -398,6 +408,9 @@ type Section = 'local' | 'remotes' | 'tags' | 'stashes';
 })
 export class RefsSidebar {
   protected readonly refs = inject(RefsStore);
+  protected readonly actions = inject(GitActions);
+  private readonly repos = inject(RepoStore);
+  private readonly menu = inject(ContextMenuService);
 
   protected readonly query = signal('');
   private readonly collapsed = signal<ReadonlySet<Section>>(new Set(['tags']));
@@ -470,8 +483,86 @@ export class RefsSidebar {
     const lines = [ref.fullName];
     if (ref.subject) lines.push(ref.subject);
     if (ref.worktreePath) lines.push(`Checked out in ${ref.worktreePath}`);
-    lines.push('Double-click to show only this branch');
+    lines.push('Double-click to check out, right-click for actions');
     return lines.join('\n');
+  }
+
+  protected branchMenu(ref: Ref, event: MouseEvent): void {
+    const remote = ref.kind === 'remoteBranch';
+    const current = this.repos.headLabel();
+    const remoteBranches = this.refs.refs().filter((r) => r.kind === 'remoteBranch');
+
+    this.menu.show(event, [
+      {
+        label: ref.isHead ? 'Already checked out' : `Check out ${ref.shortName}`,
+        disabled: ref.isHead,
+        run: () => this.actions.checkoutBranch(ref),
+      },
+      { label: 'Show only this branch', run: () => this.refs.showOnly(ref) },
+      { separator: true, label: '' },
+      {
+        label: `Merge into ${current ?? 'HEAD'}`,
+        disabled: ref.isHead || !current,
+        run: () => this.actions.merge(ref.shortName),
+      },
+      {
+        label: `Rebase ${current ?? 'HEAD'} onto this`,
+        disabled: ref.isHead || !current,
+        run: () => this.actions.rebase(null, ref.shortName),
+      },
+      {
+        label: 'Create a branch here',
+        run: () => this.actions.createBranch(ref.shortName, ref.shortName),
+      },
+      { label: 'Create a tag here', run: () => this.actions.createTag(ref.oid, ref.shortName) },
+      {
+        label: `Reset ${current ?? 'HEAD'} to this`,
+        disabled: !current,
+        destructive: true,
+        run: () => this.actions.reset(ref.oid, ref.shortName),
+      },
+      { separator: true, label: '' },
+      !remote && { label: 'Rename…', run: () => this.actions.renameBranch(ref) },
+      !remote && {
+        label: 'Set upstream…',
+        run: () => this.actions.setUpstream(ref, remoteBranches),
+      },
+      !remote && {
+        label: 'Delete…',
+        disabled: ref.isHead,
+        destructive: true,
+        run: () => this.actions.deleteBranch(ref),
+      },
+      remote && {
+        label: 'Delete on the remote…',
+        destructive: true,
+        run: () => this.actions.deleteRemoteBranch(ref),
+      },
+    ]);
+  }
+
+  protected tagMenu(ref: Ref, event: MouseEvent): void {
+    this.menu.show(event, [
+      {
+        label: 'Check out this tag',
+        run: () => this.actions.checkoutCommit(ref.peeledOid ?? ref.oid),
+      },
+      {
+        label: 'Create a branch here',
+        run: () => this.actions.createBranch(ref.shortName, ref.shortName),
+      },
+      { separator: true, label: '' },
+      { label: 'Delete tag…', destructive: true, run: () => this.actions.deleteTag(ref) },
+    ]);
+  }
+
+  protected stashMenu(stash: StashEntry, event: MouseEvent): void {
+    this.menu.show(event, [
+      { label: 'Apply, keeping the stash', run: () => this.actions.applyStash(stash, false) },
+      { label: 'Pop', run: () => this.actions.applyStash(stash, true) },
+      { separator: true, label: '' },
+      { label: 'Drop…', destructive: true, run: () => this.actions.dropStash(stash) },
+    ]);
   }
 
   private matches(ref: Ref): boolean {

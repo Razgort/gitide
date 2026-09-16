@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Service, signal } from '@angular/core';
 import { GitError } from '@gitide/ipc';
 
 export type ToastTone = 'info' | 'success' | 'warning' | 'error';
@@ -14,7 +14,7 @@ export interface Toast {
 /** Auto-dismiss delay; errors stay until dismissed. */
 const TIMEOUT_MS = 6000;
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ToastService {
   private nextId = 1;
   private readonly _toasts = signal<readonly Toast[]>([]);

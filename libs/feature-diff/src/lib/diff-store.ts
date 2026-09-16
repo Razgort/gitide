@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import {
   GitError,
   IpcTransport,
@@ -22,7 +22,7 @@ export interface DiffSelection {
  * generation guard so a slow read for a file the user has moved away from
  * cannot overwrite the current one.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class DiffStore {
   private readonly ipc = inject(IpcTransport);
   private readonly repos = inject(RepoStore);

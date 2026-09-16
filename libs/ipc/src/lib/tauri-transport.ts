@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type {
@@ -12,7 +12,7 @@ import { GitError } from './git-error';
 import { IpcTransport, type Unlisten } from './ipc-transport';
 
 /** The real transport: Tauri commands and events. */
-@Injectable()
+@Service({ autoProvided: false })
 export class TauriTransport extends IpcTransport {
   async invoke<K extends CommandName>(
     command: K,

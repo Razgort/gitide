@@ -1,5 +1,6 @@
 export * from './lib/contracts/commands';
 export * from './lib/contracts/models';
+export * from './lib/contracts/operations';
 export * from './lib/git-error';
 export * from './lib/ipc-transport';
 export * from './lib/tauri-transport';

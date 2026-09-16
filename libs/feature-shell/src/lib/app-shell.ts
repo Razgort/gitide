@@ -3,25 +3,46 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   OnInit,
+  signal,
 } from '@angular/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { ConflictResolver, ConflictStore } from '@gitide/feature-conflicts';
 import { DiffStore, DiffViewer, type HunkActionEvent } from '@gitide/feature-diff';
-import { CommitGraph, LogStore, RefsSidebar, RefsStore } from '@gitide/feature-graph';
+import {
+  CommitGraph,
+  LogStore,
+  RefsSidebar,
+  RefsStore,
+  type LaidOutRow,
+} from '@gitide/feature-graph';
+import { GitActions, OperationBanner, OperationsStore } from '@gitide/feature-operations';
 import { StagingPanel, StatusStore, type FileSelection } from '@gitide/feature-staging';
 import { isTauri } from '@gitide/ipc';
 import { RepoEvents, RepoStore, SettingsStore } from '@gitide/state';
-import { ConfirmDialog, SplitPane, ToastHost, ToastService } from '@gitide/ui';
+import {
+  ConfirmDialog,
+  ContextMenu,
+  ContextMenuService,
+  PromptDialog,
+  SplitPane,
+  ToastHost,
+  ToastService,
+} from '@gitide/ui';
 import { StatusBar } from './status-bar';
 import { Toolbar } from './toolbar';
 import { Welcome } from './welcome';
 
+/** What the centre pane is showing. */
+type CentreView = 'graph' | 'diff' | 'conflicts';
+
 /**
  * The application frame.
  *
- * Owns startup (locate git, restore recents, subscribe to events) and the
- * top-level layout. Everything below is a feature that reads from a store.
+ * Owns startup, the top-level layout and which view the centre pane shows.
+ * Everything below is a feature that reads from a store.
  */
 @Component({
   selector: 'gi-app-shell',
@@ -29,7 +50,11 @@ import { Welcome } from './welcome';
   imports: [
     CommitGraph,
     ConfirmDialog,
+    ConflictResolver,
+    ContextMenu,
     DiffViewer,
+    OperationBanner,
+    PromptDialog,
     RefsSidebar,
     SplitPane,
     StagingPanel,
@@ -62,11 +87,21 @@ import { Welcome } from './welcome';
           >
             <gi-staging-panel giSplitFixed (fileSelected)="openFile($event)" />
 
-            @if (showDiff()) {
-              <gi-diff-viewer (close)="closeDiff()" (hunkAction)="onHunkAction($event)" />
-            } @else {
-              <gi-commit-graph />
-            }
+            <div class="centre">
+              <gi-operation-banner (resolve)="openConflicts()" />
+
+              @switch (view()) {
+                @case ('conflicts') {
+                  <gi-conflict-resolver />
+                }
+                @case ('diff') {
+                  <gi-diff-viewer (close)="closeDiff()" (hunkAction)="onHunkAction($event)" />
+                }
+                @default {
+                  <gi-commit-graph (rowMenu)="commitMenu($event)" />
+                }
+              }
+            </div>
           </gi-split-pane>
         </gi-split-pane>
       </div>
@@ -74,8 +109,11 @@ import { Welcome } from './welcome';
     } @else {
       <gi-welcome />
     }
+
     <gi-toast-host />
     <gi-confirm-dialog />
+    <gi-prompt-dialog />
+    <gi-context-menu />
   `,
   styles: `
     :host {
@@ -99,6 +137,19 @@ import { Welcome } from './welcome';
       flex: 1 1 auto;
       min-width: 0;
     }
+
+    .centre {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .centre > :last-child {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
   `,
 })
 export class AppShell implements OnInit {
@@ -108,6 +159,9 @@ export class AppShell implements OnInit {
   private readonly toasts = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly diff = inject(DiffStore);
+  private readonly conflicts = inject(ConflictStore);
+  private readonly actions = inject(GitActions);
+  private readonly menu = inject(ContextMenuService);
 
   // Constructed here, not where they are used, because each store registers a
   // refresher on creation. A store built lazily by a component that only
@@ -116,8 +170,24 @@ export class AppShell implements OnInit {
   private readonly status = inject(StatusStore);
   private readonly refs = inject(RefsStore);
   private readonly log = inject(LogStore);
+  private readonly operations = inject(OperationsStore);
 
-  protected readonly showDiff = computed(() => this.diff.isOpen());
+  private readonly resolving = signal(false);
+
+  protected readonly view = computed<CentreView>(() => {
+    if (this.resolving() && this.status.conflicted().length > 0) return 'conflicts';
+    return this.diff.isOpen() ? 'diff' : 'graph';
+  });
+
+  constructor() {
+    // Leave the resolver as soon as the last conflict is gone, rather than
+    // stranding the user on an empty pane.
+    effect(() => {
+      if (this.resolving() && this.status.conflicted().length === 0) {
+        this.resolving.set(false);
+      }
+    });
+  }
 
   async ngOnInit(): Promise<void> {
     const git = await this.repos.checkGit();
@@ -131,7 +201,18 @@ export class AppShell implements OnInit {
   }
 
   protected openFile(selection: FileSelection): void {
+    // A conflicted file belongs to the resolver, not to the diff viewer.
+    if (selection.entry.conflict !== null) {
+      this.resolving.set(true);
+      void this.conflicts.open(selection.entry.path);
+      return;
+    }
     this.diff.openEntry(selection.entry, selection.staged);
+  }
+
+  protected openConflicts(): void {
+    this.resolving.set(true);
+    void this.conflicts.open();
   }
 
   protected closeDiff(): void {
@@ -140,21 +221,53 @@ export class AppShell implements OnInit {
 
   protected onEscape(): void {
     if (this.diff.isOpen()) this.diff.close();
+    else if (this.resolving()) this.resolving.set(false);
   }
 
   protected async onHunkAction(event: HunkActionEvent): Promise<void> {
-    // Hunk and line staging land with the patch builder; until then the
-    // buttons act on the whole file, which is honest about what they do.
-    const selection = this.diff.selection();
-    const path = selection?.target.path;
+    // Hunk and line staging need the patch builder; until then the buttons
+    // act on the whole file, which is honest about what they do.
+    const path = this.diff.selection()?.target.path;
     if (!path) return;
-
     const entry = this.status.entries().find((e) => e.path === path);
     if (!entry) return;
 
     if (event.action === 'stage') await this.status.stage([path]);
     else if (event.action === 'unstage') await this.status.unstage([path]);
     else this.toasts.warning('Discarding a single hunk is not available yet.');
+  }
+
+  /** The menu for a row of the graph. */
+  protected commitMenu({ row, event }: { row: LaidOutRow; event: MouseEvent }): void {
+    const commit = row.input.commit;
+    if (!commit) {
+      // The uncommitted-changes row and stash rows have their own actions.
+      this.menu.show(event, [
+        { label: 'Stash changes…', run: () => this.actions.stash() },
+      ]);
+      return;
+    }
+
+    const short = commit.oid.slice(0, 7);
+    const current = this.repos.headLabel();
+
+    this.menu.show(event, [
+      { label: `Check out ${short}`, run: () => this.actions.checkoutCommit(commit.oid) },
+      { label: 'Create a branch here…', run: () => this.actions.createBranch(commit.oid, short) },
+      { label: 'Create a tag here…', run: () => this.actions.createTag(commit.oid, short) },
+      { separator: true, label: '' },
+      { label: 'Cherry-pick onto the current branch…', run: () => this.actions.cherryPick(commit) },
+      { label: 'Revert…', run: () => this.actions.revert(commit) },
+      {
+        label: `Reset ${current ?? 'HEAD'} to here…`,
+        disabled: !current,
+        destructive: true,
+        run: () => this.actions.reset(commit.oid, short),
+      },
+      { separator: true, label: '' },
+      { label: 'Copy the commit id', run: () => copy(commit.oid) },
+      { label: 'Copy the message', run: () => copy(commit.subject) },
+    ]);
   }
 
   /**
@@ -172,4 +285,8 @@ export class AppShell implements OnInit {
       void pending.then((unlisten) => unlisten());
     });
   }
+}
+
+function copy(text: string): void {
+  void navigator.clipboard?.writeText(text);
 }

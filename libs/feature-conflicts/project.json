@@ -1,0 +1,10 @@
+{
+  "name": "feature-conflicts",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/feature-conflicts/src",
+  "prefix": "gi",
+  "tags": [],
+  "projectType": "library",
+  "// targets": "to see all targets run: nx show project feature-conflicts --web",
+  "targets": {}
+}

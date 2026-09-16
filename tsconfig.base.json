@@ -29,7 +29,9 @@
       "@gitide/feature-shell": ["./libs/feature-shell/src/index.ts"],
       "@gitide/feature-staging": ["./libs/feature-staging/src/index.ts"],
       "@gitide/feature-graph": ["./libs/feature-graph/src/index.ts"],
-      "@gitide/feature-diff": ["./libs/feature-diff/src/index.ts"]
+      "@gitide/feature-diff": ["./libs/feature-diff/src/index.ts"],
+      "@gitide/feature-operations": ["./libs/feature-operations/src/index.ts"],
+      "@gitide/feature-conflicts": ["./libs/feature-conflicts/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "tmp", "dist", "src-tauri"]

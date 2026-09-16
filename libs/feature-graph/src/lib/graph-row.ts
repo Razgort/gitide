@@ -18,6 +18,7 @@ const MAX_BADGES = 3;
     '[class.selected]': 'selected()',
     '[attr.data-kind]': 'row().input.kind',
     '(click)': 'activate.emit(row())',
+    '(contextmenu)': 'menu.emit({ row: row(), event: $event })',
   },
   template: `
     <gi-graph-lanes [row]="row()" [lanes]="lanes()" />
@@ -111,6 +112,7 @@ export class GraphRow {
   readonly selected = input(false);
 
   readonly activate = output<LaidOutRow>();
+  readonly menu = output<{ row: LaidOutRow; event: MouseEvent }>();
 
   private readonly badges = computed<readonly RefDecoration[]>(() => {
     const input = this.row().input;

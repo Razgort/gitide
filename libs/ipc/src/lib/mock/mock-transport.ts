@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import type {
   CommandArgs,
   CommandName,
@@ -19,7 +19,7 @@ import { FakeRepo } from './fake-repo';
  * [`MockTransport.failNext`] and [`MockTransport.emit`] to exercise the error
  * and refresh paths.
  */
-@Injectable()
+@Service({ autoProvided: false })
 export class MockTransport extends IpcTransport {
   /** Every call made, in order, for assertions in tests. */
   readonly calls: { command: CommandName; args: unknown }[] = [];

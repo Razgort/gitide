@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import { GitError, IpcTransport, type RepoStatus, type StatusEntry } from '@gitide/ipc';
 import { RefreshCoordinator, RepoStore } from '@gitide/state';
 
@@ -8,7 +8,7 @@ import { RefreshCoordinator, RepoStore } from '@gitide/state';
  * A file can be both staged and modified again, so it legitimately appears in
  * two sections at once; the entry is the same object either way.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class StatusStore {
   private readonly ipc = inject(IpcTransport);
   private readonly repos = inject(RepoStore);

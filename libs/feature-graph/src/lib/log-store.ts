@@ -1,4 +1,4 @@
-import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { GitError, IpcTransport, type Commit } from '@gitide/ipc';
 import { RefreshCoordinator, RepoStore, SettingsStore } from '@gitide/state';
 import { StatusStore } from '@gitide/feature-staging';
@@ -16,7 +16,7 @@ export const PREFETCH_ROWS = 100;
  * Pages accumulate rather than replace, and the layout is a fold over them, so
  * loading more history never moves a row the user is already looking at.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class LogStore {
   private readonly ipc = inject(IpcTransport);
   private readonly repos = inject(RepoStore);

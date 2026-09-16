@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Service, signal } from '@angular/core';
 import type { ChangeKind } from '@gitide/ipc';
 
 /** A refresh routine registered by a store. */
@@ -21,7 +21,7 @@ const COALESCE_MS = 150;
  * that finishes after the user switched repository must not overwrite the new
  * one, which the generation counter prevents.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class RefreshCoordinator {
   private registrations: Registration[] = [];
   private pending = new Set<ChangeKind>();

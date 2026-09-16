@@ -10,6 +10,20 @@
  */
 
 import type {
+  CheckoutResult,
+  CheckoutTarget,
+  ConflictVersions,
+  MergeMode,
+  OperationEvent,
+  OperationOutcome,
+  ProgressEvent,
+  PullMode,
+  ResetMode,
+  Resolution,
+  StashOutcome,
+  SyncOutcome,
+} from './operations';
+import type {
   ChangedFile,
   DiffOptions,
   DiffTarget,
@@ -89,6 +103,96 @@ export interface Commands {
   get_commit_template: { args: { repoId: string }; result: string | null };
   get_head_message: { args: { repoId: string }; result: string | null };
 
+  // Branches, tags and remotes
+  checkout: {
+    args: { repoId: string; target: CheckoutTarget; stashDirty: boolean };
+    result: CheckoutResult;
+  };
+  create_branch: {
+    args: { repoId: string; name: string; startPoint: string | null; checkout: boolean };
+    result: null;
+  };
+  delete_branch: { args: { repoId: string; name: string; force: boolean }; result: null };
+  rename_branch: { args: { repoId: string; old: string; new: string }; result: null };
+  set_upstream: {
+    args: { repoId: string; branch: string; upstream: string | null };
+    result: null;
+  };
+  create_tag: {
+    args: { repoId: string; name: string; oid: string | null; message: string | null };
+    result: null;
+  };
+  delete_tag: { args: { repoId: string; name: string }; result: null };
+  reset: { args: { repoId: string; target: string; mode: ResetMode }; result: null };
+  add_remote: { args: { repoId: string; name: string; url: string }; result: null };
+  remove_remote: { args: { repoId: string; name: string }; result: null };
+  rename_remote: { args: { repoId: string; old: string; new: string }; result: null };
+  set_remote_url: {
+    args: { repoId: string; name: string; url: string; push: boolean };
+    result: null;
+  };
+
+  // Network
+  fetch: {
+    args: { repoId: string; operationId: string; remote: string | null; prune: boolean };
+    result: SyncOutcome;
+  };
+  pull: {
+    args: { repoId: string; operationId: string; remote: string | null; mode: PullMode };
+    result: SyncOutcome;
+  };
+  push: {
+    args: {
+      repoId: string;
+      operationId: string;
+      remote: string;
+      source: string;
+      destination: string | null;
+      setUpstream: boolean;
+      forceWithLease: boolean;
+      delete: boolean;
+    };
+    result: SyncOutcome;
+  };
+  cancel_operation: { args: { operationId: string }; result: boolean };
+
+  // History
+  merge: { args: { repoId: string; source: string; mode: MergeMode }; result: OperationOutcome };
+  rebase: {
+    args: { repoId: string; branch: string | null; onto: string };
+    result: OperationOutcome;
+  };
+  cherry_pick: { args: { repoId: string; oids: string[] }; result: OperationOutcome };
+  revert: {
+    args: { repoId: string; oids: string[]; mainline: number | null };
+    result: OperationOutcome;
+  };
+  continue_operation: { args: { repoId: string }; result: OperationOutcome };
+  abort_operation: { args: { repoId: string }; result: OperationOutcome };
+  skip_operation: { args: { repoId: string }; result: OperationOutcome };
+
+  // Stash
+  stash_push: {
+    args: {
+      repoId: string;
+      message: string | null;
+      includeUntracked: boolean;
+      keepIndex: boolean;
+      paths: string[] | null;
+    };
+    result: StashOutcome;
+  };
+  stash_apply: { args: { repoId: string; oid: string; pop: boolean }; result: StashOutcome };
+  stash_drop: { args: { repoId: string; oid: string }; result: null };
+
+  // Conflicts
+  get_conflict_versions: { args: { repoId: string; path: string }; result: ConflictVersions };
+  resolve_conflict: {
+    args: { repoId: string; path: string; resolution: Resolution };
+    result: null;
+  };
+  resolve_all_conflicts: { args: { repoId: string; resolution: Resolution }; result: string[] };
+
   // Recent repositories
   list_recent_repos: { args: NoArgs; result: RecentRepo[] };
   add_recent_repo: { args: { path: string; name: string }; result: RecentRepo[] };
@@ -101,6 +205,8 @@ export type CommandResult<K extends CommandName> = Commands[K]['result'];
 
 export interface Events {
   'repo://changed': RepoChangedEvent;
+  'git://progress': ProgressEvent;
+  'git://operation': OperationEvent;
 }
 
 export type EventName = keyof Events;

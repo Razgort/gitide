@@ -1,4 +1,4 @@
-import { effect, Injectable, signal, untracked } from '@angular/core';
+import { Service, effect, signal, untracked } from '@angular/core';
 
 export type ThemeName = 'dark' | 'light';
 export type DiffMode = 'unified' | 'split';
@@ -36,7 +36,7 @@ const STORAGE_KEY = 'gitide.settings';
  * them. It must never write a signal it also reads, which would re-trigger
  * itself forever.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class SettingsStore {
   private readonly initial = load();
 

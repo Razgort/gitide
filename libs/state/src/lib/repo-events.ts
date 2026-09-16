@@ -1,4 +1,4 @@
-import { DestroyRef, inject, Injectable } from '@angular/core';
+import { DestroyRef, Service, inject } from '@angular/core';
 import { IpcTransport, type Unlisten } from '@gitide/ipc';
 import { RefreshCoordinator } from './refresh-coordinator';
 import { RepoStore } from './repo-store';
@@ -9,7 +9,7 @@ import { RepoStore } from './repo-store';
  * Started once at bootstrap. Events name only what changed, never what to
  * refetch, so the backend stays ignorant of which views exist.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class RepoEvents {
   private readonly ipc = inject(IpcTransport);
   private readonly coordinator = inject(RefreshCoordinator);

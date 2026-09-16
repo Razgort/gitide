@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, Injectable, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Service, computed, inject, signal } from '@angular/core';
 
 export interface ConfirmRequest {
   readonly title: string;
@@ -22,7 +22,7 @@ interface PendingConfirm extends ConfirmRequest {
  * than being split across a callback, which matters for actions that need to
  * do several things after the user agrees.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ConfirmService {
   private readonly _pending = signal<PendingConfirm | null>(null);
   readonly pending = this._pending.asReadonly();

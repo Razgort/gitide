@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import {
   GitError,
   IpcTransport,
@@ -15,7 +15,7 @@ import { RefreshCoordinator } from './refresh-coordinator';
  * is looking at, and every switch resets the coordinator so stale reads from
  * the previous repository are discarded.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class RepoStore {
   private readonly ipc = inject(IpcTransport);
   private readonly coordinator = inject(RefreshCoordinator);

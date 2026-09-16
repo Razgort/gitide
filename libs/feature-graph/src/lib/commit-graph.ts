@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   inject,
+  output,
   viewChild,
 } from '@angular/core';
 import { EmptyState } from '@gitide/ui';
@@ -53,6 +54,7 @@ import { LogStore, PREFETCH_ROWS } from './log-store';
             [lanes]="log.laneCount()"
             [selected]="isSelected(row)"
             (activate)="select($event)"
+            (menu)="openMenu($event)"
           />
         </div>
       </cdk-virtual-scroll-viewport>
@@ -101,6 +103,9 @@ import { LogStore, PREFETCH_ROWS } from './log-store';
   `,
 })
 export class CommitGraph {
+  /** A row was right-clicked; the shell builds the menu. */
+  readonly rowMenu = output<{ row: LaidOutRow; event: MouseEvent }>();
+
   protected readonly log = inject(LogStore);
   protected readonly rowHeight = ROW_HEIGHT;
 
@@ -115,6 +120,11 @@ export class CommitGraph {
 
   protected isSelected(row: LaidOutRow): boolean {
     return this.log.selectedOid() === row.input.id;
+  }
+
+  protected openMenu(event: { row: LaidOutRow; event: MouseEvent }): void {
+    this.select(event.row);
+    this.rowMenu.emit(event);
   }
 
   protected select(row: LaidOutRow): void {
