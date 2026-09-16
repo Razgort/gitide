@@ -21,6 +21,14 @@ export class RefsStore {
   private readonly repos = inject(RepoStore);
   private readonly coordinator = inject(RefreshCoordinator);
 
+  /**
+   * Refs the user unticked in the sidebar.
+   *
+   * Stored as exclusions rather than inclusions so a branch created or fetched
+   * later shows up by default, which is what anyone expects after a fetch.
+   */
+  private readonly _hidden = signal<ReadonlySet<string>>(new Set());
+
   private readonly _refs = signal<readonly Ref[]>([]);
   private readonly _remotes = signal<readonly Remote[]>([]);
   private readonly _stashes = signal<readonly StashEntry[]>([]);
@@ -59,6 +67,54 @@ export class RefsStore {
   });
 
   readonly currentBranch = computed(() => this._refs().find((r) => r.isHead) ?? null);
+
+  readonly hidden = this._hidden.asReadonly();
+
+  /** True when every ref is shown, which is the unfiltered graph. */
+  readonly showsEverything = computed(() => this._hidden().size === 0);
+
+  /**
+   * The starting points to walk, or an empty list meaning "every ref".
+   *
+   * Tags are deliberately left out of the narrowed walk: a tag is a label on
+   * a commit some branch already reaches, so including it would widen the
+   * graph back out for no gain.
+   */
+  readonly selectedRefNames = computed<readonly string[]>(() => {
+    const hidden = this._hidden();
+    if (hidden.size === 0) return [];
+    return this._refs()
+      .filter((r) => r.kind !== 'tag' && !hidden.has(r.fullName))
+      .map((r) => r.fullName);
+  });
+
+  isHidden(ref: Ref): boolean {
+    return this._hidden().has(ref.fullName);
+  }
+
+  toggle(ref: Ref): void {
+    this._hidden.update((current) => {
+      const next = new Set(current);
+      if (!next.delete(ref.fullName)) next.add(ref.fullName);
+      return next;
+    });
+  }
+
+  /** Show only this ref, the quickest way to isolate one branch. */
+  showOnly(ref: Ref): void {
+    const others = this._refs()
+      .filter((r) => r.kind !== 'tag' && r.fullName !== ref.fullName)
+      .map((r) => r.fullName);
+    this._hidden.set(new Set(others));
+  }
+
+  showAll(): void {
+    this._hidden.set(new Set());
+  }
+
+  setHidden(names: Iterable<string>): void {
+    this._hidden.set(new Set(names));
+  }
 
   /**
    * Decorations indexed by the commit they point at.
@@ -110,6 +166,9 @@ export class RefsStore {
     this._remotes.set([]);
     this._stashes.set([]);
     this._error.set(null);
+    // A selection belongs to one repository; carrying it over would hide
+    // branches of the next one by name collision.
+    this._hidden.set(new Set());
   }
 }
 

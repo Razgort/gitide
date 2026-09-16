@@ -8,12 +8,13 @@ import {
   inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { LanguageDescription } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { Compartment, EditorState } from '@codemirror/state';
-import { EditorView, lineNumbers } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
 import type { FileDiff } from '@gitide/ipc';
 import { buildDiffDocument } from './codemirror/diff-document';
 import { diffDecorations, type HunkActionEvent } from './codemirror/diff-decorations';
@@ -29,7 +30,12 @@ import { editorTheme, highlighting } from './codemirror/theme';
 @Component({
   selector: 'gi-unified-diff-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div class="host" #host></div>`,
+  template: `
+    @if (failure(); as message) {
+      <p class="failure" role="alert">The diff could not be rendered: {{ message }}</p>
+    }
+    <div class="host" #host></div>
+  `,
   styles: `
     :host {
       display: block;
@@ -41,6 +47,14 @@ import { editorTheme, highlighting } from './codemirror/theme';
     .host {
       height: 100%;
     }
+
+    .failure {
+      margin: 0;
+      padding: var(--space-2) var(--space-3);
+      background: color-mix(in srgb, var(--danger) 12%, transparent);
+      color: var(--danger);
+      font-size: var(--text-sm);
+    }
   `,
 })
 export class UnifiedDiffEditor {
@@ -50,6 +64,7 @@ export class UnifiedDiffEditor {
   readonly hunkAction = output<HunkActionEvent>();
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
+  protected readonly failure = signal<string | null>(null);
   private view: EditorView | null = null;
   private readonly languageCompartment = new Compartment();
 
@@ -74,27 +89,35 @@ export class UnifiedDiffEditor {
     // A full rebuild rather than a dispatch: the decorations close over the
     // document index, so they have to be recreated with it anyway.
     this.view?.destroy();
-    this.view = new EditorView({
-      parent: this.host().nativeElement,
-      state: EditorState.create({
-        doc: doc.text,
-        extensions: [
-          EditorState.readOnly.of(true),
-          EditorView.editable.of(false),
-          EditorView.lineWrapping,
-          // The default number gutter is replaced by the old/new pair.
-          lineNumbers({ formatNumber: () => '' }),
-          editorTheme,
-          highlighting,
-          this.languageCompartment.of([]),
-          ...diffDecorations({
-            doc,
-            side: this.side(),
-            onHunkAction: (event) => this.hunkAction.emit(event),
-          }),
-        ],
-      }),
-    });
+    this.view = null;
+    this.failure.set(null);
+
+    try {
+      this.view = new EditorView({
+        parent: this.host().nativeElement,
+        state: EditorState.create({
+          doc: doc.text,
+          extensions: [
+            EditorState.readOnly.of(true),
+            EditorView.editable.of(false),
+            EditorView.lineWrapping,
+            editorTheme,
+            highlighting,
+            this.languageCompartment.of([]),
+            ...diffDecorations({
+              doc,
+              side: this.side(),
+              onHunkAction: (event) => this.hunkAction.emit(event),
+            }),
+          ],
+        }),
+      });
+    } catch (error) {
+      // An editor that fails to construct leaves an empty pane, which is
+      // indistinguishable from a file with no changes. Say so instead.
+      this.failure.set(error instanceof Error ? error.message : String(error));
+      return;
+    }
 
     void this.loadLanguage(diff.path);
   }

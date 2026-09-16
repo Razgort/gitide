@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { GitError, IpcTransport, type Commit } from '@gitide/ipc';
 import { RefreshCoordinator, RepoStore, SettingsStore } from '@gitide/state';
 import { StatusStore } from '@gitide/feature-staging';
@@ -31,6 +31,8 @@ export class LogStore {
   private readonly _loading = signal(false);
   private readonly _error = signal<GitError | null>(null);
   private generationToken: string | null = null;
+  /** The selection the loaded pages were read with. */
+  private selectionKey = '';
   /** Guards against two overlapping `loadMore` calls appending twice. */
   private loadingMore = false;
 
@@ -101,6 +103,19 @@ export class LogStore {
   constructor() {
     // Refs and HEAD change which commits exist and how they are decorated.
     this.coordinator.register(['refs', 'head'], () => this.reload());
+
+    // Ticking a branch off in the sidebar changes the walk itself, so the
+    // loaded pages no longer describe the same history.
+    effect(() => {
+      const selection = this.refs.selectedRefNames();
+      untracked(() => {
+        // A ref name cannot contain a space, so this joins unambiguously.
+        const key = selection.join(' ');
+        if (key === this.selectionKey) return;
+        this.selectionKey = key;
+        if (this.repos.id()) void this.reload();
+      });
+    });
   }
 
   /** Load the first page, discarding anything already loaded. */
@@ -118,6 +133,7 @@ export class LogStore {
         offset: 0,
         limit: PAGE_SIZE,
         generation: null,
+        refs: [...this.refs.selectedRefNames()],
       });
       if (this.coordinator.isStale(generation)) return;
 
@@ -155,6 +171,7 @@ export class LogStore {
         offset: this._commits().length,
         limit: PAGE_SIZE,
         generation: this.generationToken,
+        refs: [...this.refs.selectedRefNames()],
       });
       if (this.coordinator.isStale(generation)) return;
 

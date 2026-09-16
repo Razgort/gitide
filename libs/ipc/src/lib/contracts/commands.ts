@@ -47,7 +47,14 @@ export interface Commands {
 
   // History
   get_log_page: {
-    args: { repoId: string; offset: number; limit: number; generation: string | null };
+    args: {
+      repoId: string;
+      offset: number;
+      limit: number;
+      generation: string | null;
+      /** Starting points to walk; empty or null means every ref. */
+      refs: string[] | null;
+    };
     result: LogPage;
   };
   get_commit: {

@@ -1,4 +1,4 @@
-import { RangeSetBuilder, type Extension } from '@codemirror/state';
+import { StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -29,24 +29,6 @@ const addedLine = Decoration.line({ class: 'cm-diff-added' });
 const removedLine = Decoration.line({ class: 'cm-diff-removed' });
 const contextLine = Decoration.line({ class: 'cm-diff-context' });
 
-/** Tint every line according to whether it was added, removed or unchanged. */
-function lineDecorations(view: EditorView, doc: DiffDocument): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
-  for (let n = 1; n <= view.state.doc.lines; n++) {
-    const row = rowAt(doc, n);
-    if (!row) continue;
-    const line = view.state.doc.line(n);
-    const decoration =
-      row.line.kind === 'added'
-        ? addedLine
-        : row.line.kind === 'removed'
-          ? removedLine
-          : contextLine;
-    builder.add(line.from, line.from, decoration);
-  }
-  return builder.finish();
-}
-
 /**
  * The header shown above each hunk.
  *
@@ -66,7 +48,7 @@ class HunkHeaderWidget extends WidgetType {
     return other.hunk.id === this.hunk.id && other.side === this.side;
   }
 
-  toDOM(): HTMLElement {
+  override toDOM(): HTMLElement {
     const root = document.createElement('div');
     root.className = 'cm-hunk-header';
 
@@ -106,29 +88,65 @@ class HunkHeaderWidget extends WidgetType {
   }
 }
 
-function hunkHeaders(view: EditorView, options: DecorationOptions): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
-  for (const start of options.doc.hunkStarts) {
-    if (start > view.state.doc.lines) continue;
-    const row = rowAt(options.doc, start);
+/**
+ * Every decoration for the document: the line tints and the hunk headers.
+ *
+ * Built from the state rather than from the view. A hunk header is a block
+ * widget, and block decorations change the vertical layout, which CodeMirror
+ * refuses to accept from a view-reading function: doing so throws while the
+ * editor is being constructed and leaves an empty pane behind.
+ */
+function buildDecorations(state: EditorState, options: DecorationOptions): DecorationSet {
+  const ranges: Range<Decoration>[] = [];
+  const hunkStarts = new Set(options.doc.hunkStarts);
+
+  for (let n = 1; n <= state.doc.lines; n++) {
+    const row = rowAt(options.doc, n);
     if (!row) continue;
-    const line = view.state.doc.line(start);
-    builder.add(
-      line.from,
-      line.from,
-      Decoration.widget({
-        widget: new HunkHeaderWidget(row.hunk, options.side, options.onHunkAction),
-        side: -1,
-        block: true,
-      }),
-    );
+    const from = state.doc.line(n).from;
+
+    if (hunkStarts.has(n)) {
+      ranges.push(
+        Decoration.widget({
+          widget: new HunkHeaderWidget(row.hunk, options.side, options.onHunkAction),
+          side: -1,
+          block: true,
+        }).range(from),
+      );
+    }
+
+    const tint =
+      row.line.kind === 'added'
+        ? addedLine
+        : row.line.kind === 'removed'
+          ? removedLine
+          : contextLine;
+    ranges.push(tint.range(from));
   }
-  return builder.finish();
+
+  // `true` sorts, which matters where a widget and a line decoration share a
+  // position.
+  return Decoration.set(ranges, true);
+}
+
+function decorationField(options: DecorationOptions): Extension {
+  return StateField.define<DecorationSet>({
+    create: (state) => buildDecorations(state, options),
+    update(value, transaction) {
+      // The document is read-only, so this only fires if a future feature
+      // starts editing in place.
+      return transaction.docChanged ? buildDecorations(transaction.state, options) : value;
+    },
+    provide: (field) => EditorView.decorations.from(field),
+  });
 }
 
 /** The `+` / `-` column, kept out of the text so copying stays clean. */
 class MarkerGutter extends GutterMarker {
-  constructor(private readonly symbol: string, private readonly cls: string) {
+  constructor(
+    private readonly symbol: string,
+    private readonly cls: string,
+  ) {
     super();
   }
 
@@ -141,6 +159,21 @@ class MarkerGutter extends GutterMarker {
     span.className = `cm-diff-marker ${this.cls}`;
     span.textContent = this.symbol;
     return span;
+  }
+}
+
+/** A plain number, for the old and new line columns. */
+class NumberGutter extends GutterMarker {
+  constructor(private readonly value: number) {
+    super();
+  }
+
+  override eq(other: NumberGutter): boolean {
+    return other.value === this.value;
+  }
+
+  override toDOM(): Node {
+    return document.createTextNode(String(this.value));
   }
 }
 
@@ -170,11 +203,7 @@ function lineNumberGutters(doc: DiffDocument): Extension[] {
         const number = view.state.doc.lineAt(block.from).number;
         const row = rowAt(doc, number);
         const value = row ? pick(row) : null;
-        return value === null ? null : new (class extends GutterMarker {
-          override toDOM(): Node {
-            return document.createTextNode(String(value));
-          }
-        })();
+        return value === null ? null : new NumberGutter(value);
       },
     });
 
@@ -186,23 +215,6 @@ export function diffDecorations(options: DecorationOptions): Extension[] {
   return [
     ...lineNumberGutters(options.doc),
     markerGutter(options.doc),
-    EditorView.decorations.of((view) =>
-      merge(lineDecorations(view, options.doc), hunkHeaders(view, options)),
-    ),
+    decorationField(options),
   ];
-}
-
-/** Merge two decoration sets; a decoration source must yield a single set. */
-function merge(a: DecorationSet, b: DecorationSet): DecorationSet {
-  return a.update({ add: collect(b), sort: true });
-}
-
-function collect(set: DecorationSet): { from: number; to: number; value: Decoration }[] {
-  const out: { from: number; to: number; value: Decoration }[] = [];
-  const cursor = set.iter();
-  while (cursor.value) {
-    out.push({ from: cursor.from, to: cursor.to, value: cursor.value });
-    cursor.next();
-  }
-  return out;
 }

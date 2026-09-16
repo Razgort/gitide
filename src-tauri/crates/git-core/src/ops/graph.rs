@@ -8,7 +8,12 @@ use crate::repo::Repository;
 /// that the first page is instant on a big repository.
 pub const PAGE_SIZE: u32 = 500;
 
-/// Read one page of the log across all refs.
+/// Read one page of the log.
+///
+/// `refs` narrows the walk to the given starting points, which is how the
+/// branch selector works; empty means every ref. Narrowing is done by naming
+/// the refs rather than by filtering afterwards, so a deselected branch costs
+/// nothing to walk.
 ///
 /// `--topo-order` cannot stream: git walks the whole history before printing.
 /// That is the price of a graph whose branches stay in one column, and it is
@@ -18,8 +23,9 @@ pub async fn log_page(
     offset: u32,
     limit: u32,
     expected_generation: Option<&str>,
+    refs: &[String],
 ) -> Result<LogPage> {
-    let generation = generation(repo).await?;
+    let generation = generation_for(repo, refs).await?;
     let stale = expected_generation.is_some_and(|expected| expected != generation);
     // History moved under the caller: the page they asked for no longer means
     // what they think, so send back an empty page flagged stale rather than a
@@ -35,28 +41,35 @@ pub async fn log_page(
         });
     }
 
-    let spec = repo.read().args([
+    let mut args = vec![
         "log".to_string(),
-        "--all".to_string(),
-        "--exclude=refs/stash".to_string(),
         "--topo-order".to_string(),
         "-z".to_string(),
         format!("--max-count={limit}"),
         format!("--skip={offset}"),
         crate::parse::log::FORMAT.to_string(),
-    ]);
+    ];
+    if refs.is_empty() {
+        args.push("--all".to_string());
+        args.push("--exclude=refs/stash".to_string());
+    } else {
+        args.extend(refs.iter().cloned());
+    }
+    // Stops a ref name that happens to match a file from being read as a path.
+    args.push("--".to_string());
+    let spec = repo.read().args(args);
     let out = repo.run_read(spec).await?.ok()?;
     let mut commits = crate::parse::log::parse(&out.stdout)?;
 
     // `%D` cannot tell a local branch called `origin/x` from a remote one, so
     // the real ref list decides.
-    let refs = super::refs::list_refs(repo).await?;
-    let kinds = super::refs::ref_kinds(&refs);
+    let known = super::refs::list_refs(repo).await?;
+    let kinds = super::refs::ref_kinds(&known);
     for commit in &mut commits {
         crate::parse::log::refine_decorations(&mut commit.refs, &kinds);
     }
 
-    let total = total_commits(repo).await?;
+    let total = total_commits(repo, refs).await?;
     let read_so_far = offset as u64 + commits.len() as u64;
     let has_more = read_so_far < u64::from(total);
 
@@ -70,12 +83,14 @@ pub async fn log_page(
     })
 }
 
-/// A token identifying the current ref set.
+/// A token identifying the current ref set and the caller's selection.
 ///
 /// Paging with `--skip` is only consistent while the set of starting points is
 /// unchanged. Hashing the refs is far cheaper than keeping a revwalk alive
-/// between calls, and a mismatch simply reloads the graph.
-pub async fn generation(repo: &Repository) -> Result<String> {
+/// between calls, and a mismatch simply reloads the graph. The selection is
+/// folded in too, so changing which branches are shown also invalidates the
+/// pages already loaded.
+pub async fn generation_for(repo: &Repository, refs: &[String]) -> Result<String> {
     let spec = repo.read().args([
         "for-each-ref",
         "--format=%(refname) %(objectname)",
@@ -90,25 +105,43 @@ pub async fn generation(repo: &Repository) -> Result<String> {
         .await?
         .trimmed_stdout();
 
-    Ok(fingerprint(&out.stdout, head.as_bytes()))
+    Ok(fingerprint(&out.stdout, head.as_bytes(), refs))
+}
+
+/// The token for the unfiltered graph.
+pub async fn generation(repo: &Repository) -> Result<String> {
+    generation_for(repo, &[]).await
 }
 
 /// A short, stable digest. Not cryptographic: it only has to change when the
 /// refs do.
-fn fingerprint(refs: &[u8], head: &[u8]) -> String {
+fn fingerprint(all_refs: &[u8], head: &[u8], selection: &[String]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in refs.iter().chain(head) {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x1000_0000_01b3);
+    let mut mix = |bytes: &[u8]| {
+        for byte in bytes {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x1000_0000_01b3);
+        }
+    };
+    mix(all_refs);
+    mix(head);
+    for name in selection {
+        mix(name.as_bytes());
+        mix(b"");
     }
     format!("{hash:016x}")
 }
 
 /// Reachable commit count, for the scrollbar.
-pub async fn total_commits(repo: &Repository) -> Result<u32> {
-    let spec = repo
-        .read()
-        .args(["rev-list", "--all", "--exclude=refs/stash", "--count"]);
+pub async fn total_commits(repo: &Repository, refs: &[String]) -> Result<u32> {
+    let mut args = vec!["rev-list".to_string(), "--count".to_string()];
+    if refs.is_empty() {
+        args.push("--all".to_string());
+        args.push("--exclude=refs/stash".to_string());
+    } else {
+        args.extend(refs.iter().cloned());
+    }
+    let spec = repo.read().args(args);
     let out = repo.run_read(spec).await?;
     // An unborn HEAD has no commits at all, which git reports as an error.
     if !out.success() {

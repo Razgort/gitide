@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { DiffStore, DiffViewer, type HunkActionEvent } from '@gitide/feature-diff';
-import { CommitGraph, LogStore, RefsStore } from '@gitide/feature-graph';
+import { CommitGraph, LogStore, RefsSidebar, RefsStore } from '@gitide/feature-graph';
 import { StagingPanel, StatusStore, type FileSelection } from '@gitide/feature-staging';
 import { isTauri } from '@gitide/ipc';
 import { RepoEvents, RepoStore, SettingsStore } from '@gitide/state';
@@ -30,6 +30,7 @@ import { Welcome } from './welcome';
     CommitGraph,
     ConfirmDialog,
     DiffViewer,
+    RefsSidebar,
     SplitPane,
     StagingPanel,
     StatusBar,
@@ -43,20 +44,30 @@ import { Welcome } from './welcome';
       <gi-toolbar />
       <div class="body">
         <gi-split-pane
-          side="end"
-          [size]="settings.detailWidth()"
-          [min]="300"
-          [max]="720"
-          label="Resize the changes panel"
-          (sizeChange)="settings.detailWidth.set($event)"
+          [size]="settings.sidebarWidth()"
+          [min]="180"
+          [max]="420"
+          label="Resize the branches panel"
+          (sizeChange)="settings.sidebarWidth.set($event)"
         >
-          <gi-staging-panel giSplitFixed (fileSelected)="openFile($event)" />
+          <gi-refs-sidebar giSplitFixed />
 
-          @if (showDiff()) {
-            <gi-diff-viewer (close)="closeDiff()" (hunkAction)="onHunkAction($event)" />
-          } @else {
-            <gi-commit-graph />
-          }
+          <gi-split-pane
+            side="end"
+            [size]="settings.detailWidth()"
+            [min]="300"
+            [max]="720"
+            label="Resize the changes panel"
+            (sizeChange)="settings.detailWidth.set($event)"
+          >
+            <gi-staging-panel giSplitFixed (fileSelected)="openFile($event)" />
+
+            @if (showDiff()) {
+              <gi-diff-viewer (close)="closeDiff()" (hunkAction)="onHunkAction($event)" />
+            } @else {
+              <gi-commit-graph />
+            }
+          </gi-split-pane>
         </gi-split-pane>
       </div>
       <gi-status-bar />

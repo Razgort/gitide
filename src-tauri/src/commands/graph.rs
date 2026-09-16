@@ -3,11 +3,15 @@ use git_core::model::{ChangedFile, CommitDetail, LogPage, Ref, Remote, StashEntr
 use git_core::{ops, Result};
 use tauri::State;
 
-/// One page of the commit log across all refs.
+/// One page of the commit log.
+///
+/// `refs` narrows the walk to those starting points, which is how the branch
+/// selector works; an empty list means every ref.
 ///
 /// `generation` is the token from a previous page. Passing it back lets the
-/// backend detect that history moved and tell the UI to reload from the top
-/// rather than stitching two inconsistent pages together.
+/// backend detect that history moved, or that the selection changed, and tell
+/// the UI to reload from the top rather than stitching two inconsistent pages
+/// together.
 #[tauri::command]
 pub async fn get_log_page(
     state: State<'_, SharedState>,
@@ -15,9 +19,11 @@ pub async fn get_log_page(
     offset: u32,
     limit: u32,
     generation: Option<String>,
+    refs: Option<Vec<String>>,
 ) -> Result<LogPage> {
     let repo = super::repo::require_repo(&state, &repo_id).await?;
-    ops::graph::log_page(&repo, offset, limit, generation.as_deref()).await
+    let refs = refs.unwrap_or_default();
+    ops::graph::log_page(&repo, offset, limit, generation.as_deref(), &refs).await
 }
 
 #[tauri::command]

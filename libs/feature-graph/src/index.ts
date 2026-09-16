@@ -6,4 +6,5 @@ export * from './lib/layout/graph-types';
 export * from './lib/layout/lane-layout';
 export * from './lib/log-store';
 export * from './lib/ref-badge';
+export * from './lib/refs-sidebar';
 export * from './lib/refs-store';
