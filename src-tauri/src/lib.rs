@@ -38,6 +38,7 @@ pub fn run() {
             commands::graph::list_stashes,
             commands::staging::get_diff,
             commands::staging::get_file_at,
+            commands::staging::get_worktree_file,
             commands::staging::stage_lines,
             commands::staging::unstage_lines,
             commands::staging::discard_lines,

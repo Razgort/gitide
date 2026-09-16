@@ -134,6 +134,7 @@ export class MockTransport extends IpcTransport {
           args['target'] as never,
         ) as CommandResult<K>;
 
+      case 'get_worktree_file':
       case 'get_file_at':
         return this.require(String(args['repoId'])).fileAt() as CommandResult<K>;
 

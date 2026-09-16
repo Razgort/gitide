@@ -31,6 +31,17 @@ pub async fn get_file_at(
 ///
 /// `target` and `options` are the ones the diff on screen was read with: the
 /// line ids only mean anything against that exact diff.
+/// The working copy of a file, which no revision can name.
+#[tauri::command]
+pub async fn get_worktree_file(
+    state: State<'_, SharedState>,
+    repo_id: String,
+    path: String,
+) -> Result<String> {
+    let repo = super::repo::require_repo(&state, &repo_id).await?;
+    ops::diff::worktree_file(&repo, &path).await
+}
+
 #[tauri::command]
 pub async fn stage_lines(
     state: State<'_, SharedState>,

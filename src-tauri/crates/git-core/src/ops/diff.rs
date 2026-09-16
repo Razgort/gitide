@@ -159,6 +159,17 @@ async fn check_size(repo: &Repository, target: &DiffTarget) -> Result<Option<Fil
     Ok(None)
 }
 
+/// The file as it sits in the worktree, for the side-by-side view.
+///
+/// A revision cannot name the working copy, and a file that is not there
+/// is an empty side rather than an error: that is what a deletion looks
+/// like from this end.
+pub async fn worktree_file(repo: &Repository, path: &str) -> Result<String> {
+    let absolute = repo.worktree().join(path);
+    let bytes = tokio::fs::read(&absolute).await.unwrap_or_default();
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// The full content of a file at a revision, for the side-by-side view.
 pub async fn file_at(repo: &Repository, revision: &str, path: &str) -> Result<String> {
     let spec = repo.read().args(["show", &format!("{revision}:{path}")]);

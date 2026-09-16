@@ -86,6 +86,8 @@ export interface Commands {
     result: FileDiff;
   };
   get_file_at: { args: { repoId: string; revision: string; path: string }; result: string };
+  /** The working copy, which no revision can name. */
+  get_worktree_file: { args: { repoId: string; path: string }; result: string };
 
   // Staging and committing
   /**

@@ -1,15 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
+import { SettingsStore } from '@gitide/state';
 import { EmptyState } from '@gitide/ui';
 import { supportsLineStaging } from './codemirror/diff-document';
 import type { HunkActionEvent } from './codemirror/diff-decorations';
 import { DiffStore } from './diff-store';
+import { SplitDiffView } from './split-diff-view';
 import { UnifiedDiffEditor } from './unified-diff-editor';
 
 /** The centre pane when a file is open: header, then the diff itself. */
 @Component({
   selector: 'gi-diff-viewer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UnifiedDiffEditor, EmptyState],
+  imports: [SplitDiffView, UnifiedDiffEditor, EmptyState],
   template: `
     <header>
       <span class="path" [attr.title]="store.selection()?.title">{{ title() }}</span>
@@ -20,6 +22,26 @@ import { UnifiedDiffEditor } from './unified-diff-editor';
         </span>
       }
       <span class="spacer"></span>
+      <div class="modes" role="group" aria-label="Diff layout">
+        <button
+          type="button"
+          [class.on]="settings.diffMode() === 'unified'"
+          [attr.aria-pressed]="settings.diffMode() === 'unified'"
+          title="One column, with staging"
+          (click)="settings.diffMode.set('unified')"
+        >
+          Unified
+        </button>
+        <button
+          type="button"
+          [class.on]="settings.diffMode() === 'split'"
+          [attr.aria-pressed]="settings.diffMode() === 'split'"
+          title="Both versions side by side"
+          (click)="settings.diffMode.set('split')"
+        >
+          Split
+        </button>
+      </div>
       <button type="button" (click)="close.emit()" title="Close (Esc)">Close</button>
     </header>
 
@@ -48,13 +70,21 @@ import { UnifiedDiffEditor } from './unified-diff-editor';
         @if (store.actionError(); as failed) {
           <p class="notice failed" role="alert">{{ failed.message }}</p>
         }
-        <gi-unified-diff-editor
-          [diff]="diff"
-          [side]="store.side()"
-          [lineStaging]="canStageLines()"
-          [allowDiscard]="store.canDiscardLines()"
-          (hunkAction)="hunkAction.emit($event)"
-        />
+        @if (settings.diffMode() === 'split') {
+          @if (store.sides(); as sides) {
+            <gi-split-diff-view [sides]="sides" [path]="diff.path" />
+          } @else {
+            <gi-empty-state title="Reading both versions…" />
+          }
+        } @else {
+          <gi-unified-diff-editor
+            [diff]="diff"
+            [side]="store.side()"
+            [lineStaging]="canStageLines()"
+            [allowDiscard]="store.canDiscardLines()"
+            (hunkAction)="hunkAction.emit($event)"
+          />
+        }
       }
     } @else {
       <gi-empty-state title="No file selected" />
@@ -142,6 +172,35 @@ import { UnifiedDiffEditor } from './unified-diff-editor';
       color: var(--danger);
     }
 
+    /* Staging is a unified-view action: a line there is a diff line with an
+       id, while here it is just a line of a file. */
+    .modes {
+      display: flex;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+
+    .modes button {
+      padding: 1px 8px;
+      border: none;
+      background: var(--bg-2);
+      color: var(--fg-2);
+      font-size: var(--text-xs);
+      cursor: pointer;
+    }
+
+    .modes button:hover {
+      background: var(--bg-hover);
+      color: var(--fg-0);
+    }
+
+    .modes button.on {
+      background: var(--accent-dim);
+      color: var(--fg-0);
+    }
+
+    gi-split-diff-view,
     gi-unified-diff-editor {
       flex: 1 1 auto;
       min-height: 0;
@@ -150,6 +209,7 @@ import { UnifiedDiffEditor } from './unified-diff-editor';
 })
 export class DiffViewer {
   protected readonly store = inject(DiffStore);
+  protected readonly settings = inject(SettingsStore);
 
   readonly close = output<void>();
   readonly hunkAction = output<HunkActionEvent>();

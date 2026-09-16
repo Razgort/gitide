@@ -16,7 +16,7 @@ pub mod sync;
 
 pub use branches::{checkout, create_branch, delete_branch, rename_branch, reset, set_upstream};
 pub use conflicts::{resolve, versions};
-pub use diff::{diff, file_at};
+pub use diff::{diff, file_at, worktree_file};
 pub use graph::{commit_detail, commit_files, log_page, total_commits};
 pub use history::{abort_operation, cherry_pick, continue_operation, merge, rebase, revert};
 pub use patch::{discard_lines, stage_lines, unstage_lines};
