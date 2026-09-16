@@ -45,9 +45,14 @@ import { UnifiedDiffEditor } from './unified-diff-editor';
             This file is not valid UTF-8, so it can only be staged as a whole.
           </p>
         }
+        @if (store.actionError(); as failed) {
+          <p class="notice failed" role="alert">{{ failed.message }}</p>
+        }
         <gi-unified-diff-editor
           [diff]="diff"
           [side]="store.side()"
+          [lineStaging]="canStageLines()"
+          [allowDiscard]="store.canDiscardLines()"
           (hunkAction)="hunkAction.emit($event)"
         />
       }
@@ -130,6 +135,11 @@ import { UnifiedDiffEditor } from './unified-diff-editor';
       color: var(--warn);
       font-size: var(--text-sm);
       flex: 0 0 auto;
+    }
+
+    .notice.failed {
+      background: color-mix(in srgb, var(--danger) 12%, transparent);
+      color: var(--danger);
     }
 
     gi-unified-diff-editor {

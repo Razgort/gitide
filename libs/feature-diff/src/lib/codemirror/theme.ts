@@ -47,6 +47,25 @@ export const editorTheme: Extension = EditorView.theme({
   '.cm-diff-added': { backgroundColor: 'var(--diff-add-bg)' },
   '.cm-diff-removed': { backgroundColor: 'var(--diff-del-bg)' },
   '.cm-diff-context': { backgroundColor: 'transparent' },
+  // A picked line keeps its add/remove tint and gains an edge, so the
+  // two readings do not fight over the same background.
+  '.cm-diff-picked': {
+    boxShadow: 'inset 2px 0 0 var(--accent)',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+  },
+
+  // The column you click to pick lines.
+  '.cm-diff-pick-gutter': { cursor: 'pointer' },
+  '.cm-diff-pick-gutter .cm-gutterElement': { padding: '0 4px' },
+  '.cm-diff-pick': {
+    display: 'inline-block',
+    width: '12px',
+    textAlign: 'center',
+    color: 'var(--fg-2)',
+    opacity: '0.4',
+  },
+  '.cm-diff-pick-gutter:hover .cm-diff-pick': { opacity: '0.8' },
+  '.cm-diff-pick-on': { color: 'var(--accent)', opacity: '1' },
 
   // The hunk header sits between hunks as a block widget.
   '.cm-hunk-header': {

@@ -88,6 +88,38 @@ export interface Commands {
   get_file_at: { args: { repoId: string; revision: string; path: string }; result: string };
 
   // Staging and committing
+  /**
+   * Stage only the given lines. The target and options have to be the ones
+   * the diff on screen was read with: line ids only mean anything against
+   * that exact diff, context lines included.
+   */
+  stage_lines: {
+    args: {
+      repoId: string;
+      target: DiffTarget;
+      options: DiffOptions | null;
+      lines: number[];
+    };
+    result: null;
+  };
+  unstage_lines: {
+    args: {
+      repoId: string;
+      target: DiffTarget;
+      options: DiffOptions | null;
+      lines: number[];
+    };
+    result: null;
+  };
+  discard_lines: {
+    args: {
+      repoId: string;
+      target: DiffTarget;
+      options: DiffOptions | null;
+      lines: number[];
+    };
+    result: null;
+  };
   stage_files: { args: { repoId: string; paths: string[] }; result: null };
   unstage_files: { args: { repoId: string; paths: string[] }; result: null };
   stage_all: { args: { repoId: string }; result: null };

@@ -137,6 +137,9 @@ export class MockTransport extends IpcTransport {
       case 'get_file_at':
         return this.require(String(args['repoId'])).fileAt() as CommandResult<K>;
 
+      case 'stage_lines':
+      case 'unstage_lines':
+      case 'discard_lines':
       case 'stage_files':
       case 'unstage_files':
       case 'stage_all':

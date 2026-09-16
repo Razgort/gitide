@@ -10,30 +10,53 @@
 use crate::error::Result;
 use crate::model::{DiffChange, DiffLine, FileDiff, Hunk, LineKind};
 
-/// Parse the output of a single-file `git diff`.
-pub fn parse(stdout: &[u8], path: &str, orig_path: Option<&str>) -> Result<FileDiff> {
-    let mut diff = FileDiff::placeholder(path.to_string(), DiffChange::Modified);
-    diff.orig_path = orig_path.map(str::to_string);
+/// One line of a hunk body, exactly as git wrote it.
+///
+/// The bytes are borrowed and undecoded. A patch built from them has to match
+/// what git holds byte for byte, and a lossy decode would corrupt any file
+/// that is not valid UTF-8.
+#[derive(Debug, Clone)]
+pub struct RawLine<'a> {
+    /// Stable within a file, and the same id the UI selects by.
+    pub id: u32,
+    pub kind: LineKind,
+    /// The content after the marker byte, with no line ending.
+    pub bytes: &'a [u8],
+    pub no_newline_at_eof: bool,
+}
 
-    let mut lines = split_lines(stdout).into_iter().peekable();
+/// One hunk, with its header numbers read but its body left as bytes.
+#[derive(Debug, Clone)]
+pub struct RawHunk<'a> {
+    pub id: u32,
+    pub old_start: u32,
+    pub old_count: u32,
+    pub new_start: u32,
+    pub new_count: u32,
+    pub section: String,
+    pub lines: Vec<RawLine<'a>>,
+}
+
+/// A single-file diff split into its header and its hunks.
+#[derive(Debug, Clone, Default)]
+pub struct RawDiff<'a> {
+    /// Everything before the first `@@`, kept verbatim. A patch built from
+    /// this diff reuses it as it stands, which is what carries renames, new
+    /// files, mode changes and quoted paths across without parsing any of it.
+    pub header: Vec<&'a [u8]>,
+    pub hunks: Vec<RawHunk<'a>>,
+}
+
+/// Walk a single-file diff without decoding anything.
+///
+/// The display parser and the patch builder both go through this, so the line
+/// ids the UI selects by and the ids a patch is built from cannot drift apart.
+pub fn parse_raw(stdout: &[u8]) -> RawDiff<'_> {
+    let mut diff = RawDiff::default();
+    let mut current: Option<RawHunk<'_>> = None;
     let mut next_line_id = 0u32;
 
-    // Header, up to the first hunk.
-    while let Some(raw) = lines.peek().copied() {
-        if raw.starts_with(b"@@") {
-            break;
-        }
-        lines.next();
-        read_header_line(raw, &mut diff);
-        // A binary file has no hunks at all; stop before misreading content.
-        if diff.is_binary {
-            return Ok(diff);
-        }
-    }
-
-    // Hunks.
-    let mut current: Option<Hunk> = None;
-    for raw in lines {
+    for raw in split_lines(stdout) {
         if raw.starts_with(b"@@") {
             if let Some(hunk) = current.take() {
                 diff.hunks.push(hunk);
@@ -43,7 +66,11 @@ pub fn parse(stdout: &[u8], path: &str, orig_path: Option<&str>) -> Result<FileD
         }
 
         let Some(hunk) = current.as_mut() else {
-            // Text before the first hunk that was not a header line.
+            // Only the run before the first hunk is a header. A malformed
+            // `@@` later on leaves stray body lines, which belong nowhere.
+            if diff.hunks.is_empty() {
+                diff.header.push(raw);
+            }
             continue;
         };
 
@@ -70,37 +97,77 @@ pub fn parse(stdout: &[u8], path: &str, orig_path: Option<&str>) -> Result<FileD
             _ => continue,
         };
 
-        let (old_line, new_line) = match kind {
-            LineKind::Context => (
-                Some(hunk.old_start + count_old(hunk)),
-                Some(hunk.new_start + count_new(hunk)),
-            ),
-            LineKind::Removed => (Some(hunk.old_start + count_old(hunk)), None),
-            LineKind::Added => (None, Some(hunk.new_start + count_new(hunk))),
-        };
-
-        let (text, lossy) = decode(rest);
-        if lossy {
-            diff.text_encoding_lossy = true;
-        }
-        match kind {
-            LineKind::Added => diff.additions += 1,
-            LineKind::Removed => diff.deletions += 1,
-            LineKind::Context => {}
-        }
-
-        hunk.lines.push(DiffLine {
+        hunk.lines.push(RawLine {
             id: next_line_id,
             kind,
-            text,
-            old_line,
-            new_line,
+            bytes: rest,
             no_newline_at_eof: false,
         });
         next_line_id += 1;
     }
 
     if let Some(hunk) = current.take() {
+        diff.hunks.push(hunk);
+    }
+    diff
+}
+
+/// Parse the output of a single-file `git diff` into what the UI renders.
+pub fn parse(stdout: &[u8], path: &str, orig_path: Option<&str>) -> Result<FileDiff> {
+    let raw = parse_raw(stdout);
+
+    let mut diff = FileDiff::placeholder(path.to_string(), DiffChange::Modified);
+    diff.orig_path = orig_path.map(str::to_string);
+    for line in &raw.header {
+        read_header_line(line, &mut diff);
+    }
+    // A binary file has no hunks at all; anything that looked like one was
+    // misread, so stop before showing it as content.
+    if diff.is_binary {
+        return Ok(diff);
+    }
+
+    for raw_hunk in &raw.hunks {
+        let mut hunk = Hunk {
+            id: raw_hunk.id,
+            old_start: raw_hunk.old_start,
+            old_count: raw_hunk.old_count,
+            new_start: raw_hunk.new_start,
+            new_count: raw_hunk.new_count,
+            section: raw_hunk.section.clone(),
+            lines: Vec::new(),
+        };
+
+        for raw_line in &raw_hunk.lines {
+            let (old_line, new_line) = match raw_line.kind {
+                LineKind::Context => (
+                    Some(hunk.old_start + count_old(&hunk)),
+                    Some(hunk.new_start + count_new(&hunk)),
+                ),
+                LineKind::Removed => (Some(hunk.old_start + count_old(&hunk)), None),
+                LineKind::Added => (None, Some(hunk.new_start + count_new(&hunk))),
+            };
+
+            let (text, lossy) = decode(raw_line.bytes);
+            if lossy {
+                diff.text_encoding_lossy = true;
+            }
+            match raw_line.kind {
+                LineKind::Added => diff.additions += 1,
+                LineKind::Removed => diff.deletions += 1,
+                LineKind::Context => {}
+            }
+
+            hunk.lines.push(DiffLine {
+                id: raw_line.id,
+                kind: raw_line.kind,
+                text,
+                old_line,
+                new_line,
+                no_newline_at_eof: raw_line.no_newline_at_eof,
+            });
+        }
+
         diff.hunks.push(hunk);
     }
 
@@ -150,7 +217,7 @@ fn read_header_line(raw: &[u8], diff: &mut FileDiff) {
 ///
 /// A missing count means one line, which is the shape git uses for a
 /// single-line hunk.
-fn parse_hunk_header(raw: &[u8], id: u32) -> Option<Hunk> {
+fn parse_hunk_header(raw: &[u8], id: u32) -> Option<RawHunk<'_>> {
     let text = String::from_utf8_lossy(raw);
     let rest = text.strip_prefix("@@ ")?;
     let close = rest.find(" @@")?;
@@ -163,7 +230,7 @@ fn parse_hunk_header(raw: &[u8], id: u32) -> Option<Hunk> {
     let (old_start, old_count) = parse_range(old)?;
     let (new_start, new_count) = parse_range(new)?;
 
-    Some(Hunk {
+    Some(RawHunk {
         id,
         old_start,
         old_count,
@@ -213,6 +280,8 @@ fn decode(bytes: &[u8]) -> (String, bool) {
 ///
 /// Reading the file directly avoids the `--no-index` special case and the
 /// Windows null-device name, and gives the same shape as a real "added" diff.
+/// The line ids match what `git diff` produces once the file has been marked
+/// with `add -N`, which is what makes staging part of an untracked file work.
 pub fn synthesize_added(path: &str, content: &[u8]) -> FileDiff {
     let mut diff = FileDiff::placeholder(path.to_string(), DiffChange::Added);
     diff.size_bytes = content.len() as u64;

@@ -36,6 +36,7 @@ import { isTauri } from '@gitide/ipc';
 import { RepoEvents, RepoStore, SettingsStore } from '@gitide/state';
 import {
   ConfirmDialog,
+  ConfirmService,
   ContextMenu,
   ContextMenuService,
   PromptDialog,
@@ -202,6 +203,7 @@ export class AppShell implements OnInit {
   private readonly conflicts = inject(ConflictStore);
   protected readonly actions = inject(GitActions);
   private readonly menu = inject(ContextMenuService);
+  private readonly confirm = inject(ConfirmService);
 
   // Constructed here, not where they are used, because each store registers a
   // refresher on creation. A store built lazily by a component that only
@@ -302,17 +304,32 @@ export class AppShell implements OnInit {
     else if (this.resolving()) this.resolving.set(false);
   }
 
+  /**
+   * Stage, unstage or discard the lines a hunk header or the selection
+   * bar asked for. The backend cuts the patch from the same diff, so the
+   * ids travel as they are.
+   */
   protected async onHunkAction(event: HunkActionEvent): Promise<void> {
-    // Hunk and line staging need the patch builder; until then the buttons
-    // act on the whole file, which is honest about what they do.
-    const path = this.diff.selection()?.target.path;
-    if (!path) return;
-    const entry = this.status.entries().find((e) => e.path === path);
-    if (!entry) return;
+    if (event.lines.length === 0) return;
 
-    if (event.action === 'stage') await this.status.stage([path]);
-    else if (event.action === 'unstage') await this.status.unstage([path]);
-    else this.toasts.warning('Discarding a single hunk is not available yet.');
+    if (event.action === 'discard') {
+      const what =
+        event.hunk === null
+          ? `${event.lines.length} selected line(s)`
+          : 'this hunk';
+      const confirmed = await this.confirm.ask({
+        title: `Discard ${what}?`,
+        message: 'The changes are not staged anywhere, so they cannot be recovered.',
+        confirmLabel: 'Discard',
+        destructive: true,
+      });
+      if (!confirmed) return;
+      await this.diff.discardLines(event.lines);
+      return;
+    }
+
+    if (event.action === 'stage') await this.diff.stageLines(event.lines);
+    else await this.diff.unstageLines(event.lines);
   }
 
   /**

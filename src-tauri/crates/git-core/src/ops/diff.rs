@@ -48,7 +48,13 @@ pub async fn diff(
     Ok(diff)
 }
 
-fn build_command(repo: &Repository, target: &DiffTarget, options: &DiffOptions) -> CommandSpec {
+/// Shared with the patch builder: a partial patch has to be cut from the
+/// very same diff the UI numbered its lines from.
+pub(crate) fn build_command(
+    repo: &Repository,
+    target: &DiffTarget,
+    options: &DiffOptions,
+) -> CommandSpec {
     let mut args: Vec<String> = vec!["diff".into()];
 
     match target {

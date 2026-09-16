@@ -8,14 +8,18 @@ import {
   type DecorationSet,
 } from '@codemirror/view';
 import type { Hunk } from '@gitide/ipc';
-import { rowAt, type DiffDocument } from './diff-document';
+import { hunkLineIds, rowAt, type DiffDocument } from './diff-document';
+import { changesPicked, pickGutter, pickedLines } from './line-selection';
 
 /** Actions a hunk header can request. */
 export type HunkAction = 'stage' | 'unstage' | 'discard';
 
 export interface HunkActionEvent {
   readonly action: HunkAction;
-  readonly hunk: Hunk;
+  /** The diff line ids to act on, never the whole file. */
+  readonly lines: readonly number[];
+  /** Present when the request came from a hunk header, for the message. */
+  readonly hunk: Hunk | null;
 }
 
 export interface DecorationOptions {
@@ -23,11 +27,17 @@ export interface DecorationOptions {
   /** Which side the diff is showing, which decides the buttons offered. */
   readonly side: 'worktree' | 'index' | 'readonly';
   readonly onHunkAction: (event: HunkActionEvent) => void;
+  /** Whether the pick column is offered at all. */
+  readonly lineStaging: boolean;
+  /** Whether a discard is possible; a new file has nothing to go back to. */
+  readonly allowDiscard: boolean;
+  readonly onTogglePick: (id: number, extend: boolean) => void;
 }
 
 const addedLine = Decoration.line({ class: 'cm-diff-added' });
 const removedLine = Decoration.line({ class: 'cm-diff-removed' });
 const contextLine = Decoration.line({ class: 'cm-diff-context' });
+const pickedLine = Decoration.line({ class: 'cm-diff-picked' });
 
 /**
  * The header shown above each hunk.
@@ -39,13 +49,18 @@ class HunkHeaderWidget extends WidgetType {
   constructor(
     private readonly hunk: Hunk,
     private readonly side: DecorationOptions['side'],
+    private readonly allowDiscard: boolean,
     private readonly onAction: (event: HunkActionEvent) => void,
   ) {
     super();
   }
 
   override eq(other: HunkHeaderWidget): boolean {
-    return other.hunk.id === this.hunk.id && other.side === this.side;
+    return (
+      other.hunk.id === this.hunk.id &&
+      other.side === this.side &&
+      other.allowDiscard === this.allowDiscard
+    );
   }
 
   override toDOM(): HTMLElement {
@@ -63,7 +78,8 @@ class HunkHeaderWidget extends WidgetType {
     root.append(section);
 
     if (this.side === 'worktree') {
-      root.append(this.button('Stage hunk', 'stage'), this.button('Discard', 'discard'));
+      root.append(this.button('Stage hunk', 'stage'));
+      if (this.allowDiscard) root.append(this.button('Discard', 'discard'));
     } else if (this.side === 'index') {
       root.append(this.button('Unstage hunk', 'unstage'));
     }
@@ -78,7 +94,7 @@ class HunkHeaderWidget extends WidgetType {
       // Without this the editor takes focus and the click never lands.
       event.preventDefault();
       event.stopPropagation();
-      this.onAction({ action, hunk: this.hunk });
+      this.onAction({ action, hunk: this.hunk, lines: hunkLineIds(this.hunk) });
     });
     return button;
   }
@@ -99,6 +115,7 @@ class HunkHeaderWidget extends WidgetType {
 function buildDecorations(state: EditorState, options: DecorationOptions): DecorationSet {
   const ranges: Range<Decoration>[] = [];
   const hunkStarts = new Set(options.doc.hunkStarts);
+  const picked = state.field(pickedLines, false);
 
   for (let n = 1; n <= state.doc.lines; n++) {
     const row = rowAt(options.doc, n);
@@ -108,7 +125,12 @@ function buildDecorations(state: EditorState, options: DecorationOptions): Decor
     if (hunkStarts.has(n)) {
       ranges.push(
         Decoration.widget({
-          widget: new HunkHeaderWidget(row.hunk, options.side, options.onHunkAction),
+          widget: new HunkHeaderWidget(
+            row.hunk,
+            options.side,
+            options.allowDiscard,
+            options.onHunkAction,
+          ),
           side: -1,
           block: true,
         }).range(from),
@@ -122,6 +144,7 @@ function buildDecorations(state: EditorState, options: DecorationOptions): Decor
           ? removedLine
           : contextLine;
     ranges.push(tint.range(from));
+    if (picked?.has(row.line.id)) ranges.push(pickedLine.range(from));
   }
 
   // `true` sorts, which matters where a widget and a line decoration share a
@@ -133,9 +156,13 @@ function decorationField(options: DecorationOptions): Extension {
   return StateField.define<DecorationSet>({
     create: (state) => buildDecorations(state, options),
     update(value, transaction) {
-      // The document is read-only, so this only fires if a future feature
-      // starts editing in place.
-      return transaction.docChanged ? buildDecorations(transaction.state, options) : value;
+      // The document is read-only, so a content change only happens if some
+      // future feature starts editing in place; picking lines, on the other
+      // hand, restyles them.
+      const repick = changesPicked([transaction]);
+      return transaction.docChanged || repick
+        ? buildDecorations(transaction.state, options)
+        : value;
     },
     provide: (field) => EditorView.decorations.from(field),
   });
@@ -212,7 +239,11 @@ function lineNumberGutters(doc: DiffDocument): Extension[] {
 
 /** Everything that turns a plain editor into a diff view. */
 export function diffDecorations(options: DecorationOptions): Extension[] {
+  const picking = options.lineStaging && options.side !== 'readonly';
   return [
+    // The field comes first so the decorations can read it as they are built.
+    pickedLines,
+    ...(picking ? [pickGutter(options.doc, options.onTogglePick)] : []),
     ...lineNumberGutters(options.doc),
     markerGutter(options.doc),
     decorationField(options),

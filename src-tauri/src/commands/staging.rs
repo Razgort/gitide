@@ -27,6 +27,46 @@ pub async fn get_file_at(
     ops::diff::file_at(&repo, &revision, &path).await
 }
 
+/// Stage only the ticked lines of a file.
+///
+/// `target` and `options` are the ones the diff on screen was read with: the
+/// line ids only mean anything against that exact diff.
+#[tauri::command]
+pub async fn stage_lines(
+    state: State<'_, SharedState>,
+    repo_id: String,
+    target: DiffTarget,
+    options: Option<DiffOptions>,
+    lines: Vec<u32>,
+) -> Result<()> {
+    let repo = super::repo::require_repo(&state, &repo_id).await?;
+    ops::patch::stage_lines(&repo, &target, &options.unwrap_or_default(), &lines).await
+}
+
+#[tauri::command]
+pub async fn unstage_lines(
+    state: State<'_, SharedState>,
+    repo_id: String,
+    target: DiffTarget,
+    options: Option<DiffOptions>,
+    lines: Vec<u32>,
+) -> Result<()> {
+    let repo = super::repo::require_repo(&state, &repo_id).await?;
+    ops::patch::unstage_lines(&repo, &target, &options.unwrap_or_default(), &lines).await
+}
+
+#[tauri::command]
+pub async fn discard_lines(
+    state: State<'_, SharedState>,
+    repo_id: String,
+    target: DiffTarget,
+    options: Option<DiffOptions>,
+    lines: Vec<u32>,
+) -> Result<()> {
+    let repo = super::repo::require_repo(&state, &repo_id).await?;
+    ops::patch::discard_lines(&repo, &target, &options.unwrap_or_default(), &lines).await
+}
+
 #[tauri::command]
 pub async fn stage_files(
     state: State<'_, SharedState>,
