@@ -29,8 +29,8 @@ export interface CommitFileSelection {
     @if (store.error(); as error) {
       <gi-empty-state title="This commit could not be read" [hint]="error.message" />
     } @else if (store.commit(); as commit) {
-      <div class="scroll">
-        <header>
+      <div class="panel">
+        <header class="message">
           <h1>{{ commit.subject }}</h1>
           @if (commit.body) {
             <pre class="body">{{ commit.body }}</pre>
@@ -151,13 +151,21 @@ export interface CommitFileSelection {
       background: var(--bg-1);
     }
 
-    .scroll {
+    .panel {
+      display: flex;
+      flex-direction: column;
       flex: 1 1 auto;
       min-height: 0;
-      overflow-y: auto;
     }
 
-    header {
+    /* The message and the file list scroll apart. A commit body can run to a
+       whole pull-request description, and in one shared scroller it pushes
+       the files, which are what most visits are after, off the panel. */
+    .message {
+      flex: 0 1 auto;
+      min-height: 0;
+      max-height: 45%;
+      overflow-y: auto;
       padding: var(--space-3);
       border-bottom: 1px solid var(--border);
     }
@@ -182,6 +190,7 @@ export interface CommitFileSelection {
     }
 
     .meta {
+      flex: 0 0 auto;
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       gap: 2px var(--space-3);
@@ -237,6 +246,7 @@ export interface CommitFileSelection {
     }
 
     .compare {
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
       gap: var(--space-2);
@@ -265,17 +275,30 @@ export interface CommitFileSelection {
       color: var(--fg-0);
     }
 
+    /* Never smaller than a few rows, so a long message cannot squeeze the
+       list down to nothing. */
+    .files {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      min-height: 160px;
+    }
+
     .section {
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
       gap: var(--space-2);
       height: 26px;
       padding-inline: var(--space-3);
       background: var(--bg-2);
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 1;
+      border-block: 1px solid var(--border);
+    }
+
+    .list {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
     }
 
     h2 {
