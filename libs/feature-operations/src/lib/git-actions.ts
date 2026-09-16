@@ -361,7 +361,7 @@ export function validateBranchName(name: string): string | null {
   if (trimmed.includes('..')) return 'It cannot contain two dots in a row.';
   if (trimmed.includes('//')) return 'It cannot contain two slashes in a row.';
   if (trimmed.includes('@{')) return 'It cannot contain @{.';
-  if (/[\s~^:?*[\\ -]/.test(trimmed)) {
+  if (/[\s~^:?*[\\\x00-\x1f\x7f]/.test(trimmed)) {
     return 'It cannot contain spaces or any of ~ ^ : ? * [ \\.';
   }
   return null;
