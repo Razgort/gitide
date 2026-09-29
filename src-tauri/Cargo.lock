@@ -1407,7 +1407,7 @@ dependencies = [
 
 [[package]]
 name = "git-core"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "dunce",
  "notify",
@@ -1422,7 +1422,7 @@ dependencies = [
 
 [[package]]
 name = "gitide"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "dunce",
  "git-core",
