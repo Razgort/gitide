@@ -105,10 +105,16 @@ pub async fn fetch(repo: &Repository, options: NetworkOptions<'_>, prune: bool) 
 ///
 /// `pull` takes both locks: it fetches, then rewrites the worktree, and the
 /// second half must not race a staging command.
+/// Pull, optionally setting the working tree aside for the duration.
+///
+/// `autostash` is not the default: it moves the user's uncommitted work
+/// without being asked, so the caller offers it only once git has refused
+/// and the user has said yes.
 pub async fn pull(
     repo: &Repository,
     options: NetworkOptions<'_>,
     mode: PullMode,
+    autostash: bool,
 ) -> Result<SyncOutcome> {
     let _network = repo.network_lock().await;
     let _write = repo.write_lock().await;
@@ -120,6 +126,9 @@ pub async fn pull(
         PullMode::Merge => args.push("--no-rebase".into()),
         PullMode::Rebase => args.push("--rebase".into()),
         PullMode::FfOnly => args.push("--ff-only".into()),
+    }
+    if autostash {
+        args.push("--autostash".into());
     }
     if let Some(remote) = options.remote {
         args.push(remote.to_string());

@@ -172,7 +172,14 @@ export interface Commands {
     result: SyncOutcome;
   };
   pull: {
-    args: { repoId: string; operationId: string; remote: string | null; mode: PullMode };
+    args: {
+      repoId: string;
+      operationId: string;
+      remote: string | null;
+      mode: PullMode;
+      /** Set the working tree aside for the pull and put it back after. */
+      autostash: boolean;
+    };
     result: SyncOutcome;
   };
   push: {

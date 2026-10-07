@@ -53,6 +53,9 @@ pub enum GitError {
     #[error("the operation left {} file(s) conflicted", files.len())]
     Conflicts { files: Vec<String> },
 
+    #[error("the working tree has changes in the way")]
+    LocalChangesInTheWay,
+
     #[error("local changes to {} file(s) would be overwritten", files.len())]
     WouldOverwrite { files: Vec<String> },
 
@@ -147,6 +150,15 @@ pub fn classify(command: &str, exit_code: Option<i32>, stderr: &str) -> GitError
     }
     if has("index.lock") && has("file exists") {
         return GitError::IndexLocked;
+    }
+    // A rebase refuses to start on a dirty tree, and a pull that rebases
+    // inherits that. Worth its own kind: the caller can offer to stash.
+    if has("cannot pull with rebase")
+        || has("cannot rebase: you have unstaged changes")
+        || has("cannot rebase: your index contains uncommitted changes")
+        || (has("please commit or stash them") && !has("would be overwritten by"))
+    {
+        return GitError::LocalChangesInTheWay;
     }
     if has("would be overwritten by") {
         return GitError::WouldOverwrite {

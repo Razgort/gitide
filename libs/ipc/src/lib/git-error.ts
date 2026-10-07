@@ -89,6 +89,8 @@ function describe(p: GitErrorPayload): string {
       return 'Another Git process is using this repository.';
     case 'conflicts':
       return `${p.files.length} file(s) are conflicted.`;
+    case 'localChangesInTheWay':
+      return 'The working tree has uncommitted changes in the way.';
     case 'wouldOverwrite':
       return `${p.files.length} local change(s) would be overwritten.`;
     case 'notFullyMerged':

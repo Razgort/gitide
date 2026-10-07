@@ -168,6 +168,7 @@ export type GitErrorPayload =
   | { kind: 'network'; detail: string }
   | { kind: 'indexLocked' }
   | { kind: 'conflicts'; files: string[] }
+  | { kind: 'localChangesInTheWay' }
   | { kind: 'wouldOverwrite'; files: string[] }
   | { kind: 'notFullyMerged'; branch: string }
   | { kind: 'pushRejected'; reason: string }

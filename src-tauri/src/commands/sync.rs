@@ -113,6 +113,7 @@ pub async fn pull(
     operation_id: String,
     remote: Option<String>,
     mode: PullMode,
+    autostash: Option<bool>,
 ) -> Result<SyncOutcome> {
     let repo = super::repo::require_repo(&state, &repo_id).await?;
     let cancel = state.begin_operation(operation_id.clone()).await;
@@ -126,6 +127,7 @@ pub async fn pull(
             cancel: Some(cancel),
         },
         mode,
+        autostash.unwrap_or(false),
     )
     .await;
 

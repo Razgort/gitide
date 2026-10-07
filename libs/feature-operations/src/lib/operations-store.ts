@@ -11,7 +11,7 @@ import {
   type Unlisten,
 } from '@gitide/ipc';
 import { RefreshCoordinator, RepoStore } from '@gitide/state';
-import { ToastService } from '@gitide/ui';
+import { ConfirmService, ToastService } from '@gitide/ui';
 
 /** A network operation currently running. */
 export interface RunningOperation {
@@ -36,6 +36,7 @@ export class OperationsStore {
   private readonly repos = inject(RepoStore);
   private readonly coordinator = inject(RefreshCoordinator);
   private readonly toasts = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
 
   private readonly _running = signal<readonly RunningOperation[]>([]);
   private readonly _busy = signal(false);
@@ -150,17 +151,64 @@ export class OperationsStore {
     });
   }
 
+  /**
+   * Pull, offering to get the working tree out of the way if git refuses.
+   *
+   * Rebasing will not start over uncommitted changes, and a pull that
+   * rebases inherits that. Reporting git's refusal and stopping there
+   * leaves nowhere to go, so the refusal becomes a question instead.
+   */
   async pull(remote: string | null, mode: PullMode = 'config'): Promise<boolean> {
+    const first = await this.attemptPull(remote, mode, false);
+    if (first !== 'blocked') return first;
+
+    const confirmed = await this.confirm.ask({
+      title: 'Your changes are in the way',
+      message:
+        'Git will not pull over uncommitted changes. They can be stashed for the ' +
+        'pull and put back straight afterwards.',
+      confirmLabel: 'Stash, pull, restore',
+    });
+    if (!confirmed) return false;
+
+    const second = await this.attemptPull(remote, mode, true);
+    return second === true;
+  }
+
+  /** One pull attempt. `blocked` means the working tree was in the way. */
+  private async attemptPull(
+    remote: string | null,
+    mode: PullMode,
+    autostash: boolean,
+  ): Promise<boolean | 'blocked'> {
+    const repoId = this.repos.id();
+    if (!repoId) return false;
+
     const id = newOperationId();
-    this.begin(id, 'pull', 'Pulling');
-    return this.run('pull', async (repoId) => {
-      const outcome = await this.ipc.invoke('pull', { repoId, operationId: id, remote, mode });
+    this.begin(id, 'pull', autostash ? 'Stashing and pulling' : 'Pulling');
+    this._busy.set(true);
+    try {
+      const outcome = await this.coordinator.track(
+        this.ipc.invoke('pull', { repoId, operationId: id, remote, mode, autostash }),
+      );
       await this.repos.refreshInfo();
       if (outcome.conflicted) {
         this.toasts.warning('The pull stopped on conflicts. Resolve them to continue.');
+      } else if (autostash) {
+        this.toasts.success('Pulled, and your changes are back.');
       }
       return true;
-    });
+    } catch (thrown) {
+      const error = GitError.from(thrown);
+      // Handed back to the caller, which has somewhere to go with it.
+      if (error.is('localChangesInTheWay')) return 'blocked';
+      // A cancelled operation is a decision, not a failure to report.
+      if (!error.is('cancelled')) this.toasts.error(error, 'The pull failed.');
+      return false;
+    } finally {
+      this.coordinator.requestAll();
+      this._busy.set(false);
+    }
   }
 
   async push(options: {
